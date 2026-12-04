@@ -3,12 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SecuraVault 3.0 — Rust Fortress Edition</title>
+  <title>SecuraVault 4.0 — Post-Quantum Edition</title>
   <link rel="icon" type="image/x-icon" href="secura.ico">
   <link rel="stylesheet" href="style.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
 <body>
 
@@ -33,7 +30,7 @@
         <strong>⚠️ Rate-Limit Enforced:</strong> Too many failed attempts. Locked for <span id="lockout-seconds">30</span>s.
       </div>
 
-      <form id="form-login" class="auth-form" onsubmit="return false;">
+      <form id="form-login" class="auth-form">
         <div>
           <label class="input-label" for="login-pwd">Master Password</label>
           <div class="input-field-wrapper">
@@ -79,7 +76,7 @@
         </div>
       </div>
 
-      <form id="form-setup" class="auth-form" onsubmit="return false;">
+      <form id="form-setup" class="auth-form">
         <div>
           <label class="input-label" for="setup-pwd">Create Master Password</label>
           <div class="input-field-wrapper">
@@ -166,7 +163,7 @@
         <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">Unwrap your Vault Key using your 24-character recovery key (all entries preserved)</p>
       </div>
 
-      <form id="form-recovery" class="auth-form" onsubmit="return false;">
+      <form id="form-recovery" class="auth-form">
         <div>
           <label class="input-label" for="rec-key">Emergency Recovery Key</label>
           <input type="text" id="rec-key" class="auth-input" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" style="font-family: var(--font-mono); text-transform: uppercase;">

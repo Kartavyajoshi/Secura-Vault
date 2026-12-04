@@ -1862,3 +1862,6 @@
     checkVaultStatus();
   });
 })();
+
+// CSP forbids inline handlers: block native form submission globally.
+document.addEventListener('submit', (e) => e.preventDefault());
