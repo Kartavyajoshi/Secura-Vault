@@ -1,0 +1,1934 @@
+use crate::crypto::SecurityCore;
+use rand::Rng;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+use zeroize::Zeroize;
+
+pub const DEFAULT_DB_PATH: &str = "vault.db";
+pub const MAX_FAILED_ATTEMPTS: usize = 5;
+pub const LOCKOUT_DURATION_SECS: u64 = 300;
+const MAX_HISTORY_PER_ITEM: usize = 20;
+
+#[derive(Debug, Clone)]
+pub struct PasswordRevision {
+    pub saved_at: u64,
+    pub title: String,
+    pub username: String,
+    pub password: String,
+}
+
+impl PasswordRevision {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "saved_at": self.saved_at,
+            "title": self.title,
+            "username": self.username,
+            "password": self.password,
+        })
+    }
+
+    pub fn from_json(v: &Value) -> Self {
+        Self {
+            saved_at: v.get("saved_at").and_then(|x| x.as_u64()).unwrap_or(0),
+            title: v.get("title").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            username: v.get("username").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            password: v.get("password").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct VaultItem {
+    pub id: i64,
+    pub item_type: String,
+    pub title: String,
+    pub category: String,
+    pub tags: String,
+    pub is_favorite: bool,
+    pub is_trashed: bool,
+    pub trashed_at: Option<u64>,
+    pub expires_at: Option<u64>,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub data: Value,
+    pub history: Vec<PasswordRevision>,
+}
+
+impl VaultItem {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "id": self.id,
+            "item_type": self.item_type,
+            "title": self.title,
+            "category": self.category,
+            "tags": self.tags,
+            "is_favorite": self.is_favorite,
+            "is_trashed": self.is_trashed,
+            "trashed_at": self.trashed_at,
+            "expires_at": self.expires_at,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "data": self.data,
+            "history": self.history.iter().map(|h| h.to_json()).collect::<Vec<_>>(),
+        })
+    }
+
+    pub fn from_json(v: &Value) -> Self {
+        let hist = v
+            .get("history")
+            .and_then(|x| x.as_array())
+            .map(|arr| arr.iter().map(PasswordRevision::from_json).collect())
+            .unwrap_or_default();
+        Self {
+            id: v.get("id").and_then(|x| x.as_i64()).unwrap_or(0),
+            item_type: v.get("item_type").and_then(|x| x.as_str()).unwrap_or("login").to_string(),
+            title: v.get("title").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            category: v.get("category").and_then(|x| x.as_str()).unwrap_or("General").to_string(),
+            tags: v.get("tags").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            is_favorite: v.get("is_favorite").and_then(|x| x.as_bool()).unwrap_or(false),
+            is_trashed: v.get("is_trashed").and_then(|x| x.as_bool()).unwrap_or(false),
+            trashed_at: v.get("trashed_at").and_then(|x| x.as_u64()),
+            expires_at: v.get("expires_at").and_then(|x| x.as_u64()),
+            created_at: v.get("created_at").and_then(|x| x.as_u64()).unwrap_or(0),
+            updated_at: v.get("updated_at").and_then(|x| x.as_u64()).unwrap_or(0),
+            data: v.get("data").cloned().unwrap_or_else(|| json!({})),
+            history: hist,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AuditLogEntry {
+    pub id: i64,
+    pub timestamp: u64,
+    pub formatted_time: String,
+    pub event_type: String,
+    pub details: String,
+    pub status: String,
+}
+
+impl AuditLogEntry {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "id": self.id,
+            "timestamp": self.timestamp,
+            "formatted_time": self.formatted_time,
+            "event_type": self.event_type,
+            "details": self.details,
+            "status": self.status,
+        })
+    }
+
+    pub fn from_json(v: &Value) -> Self {
+        Self {
+            id: v.get("id").and_then(|x| x.as_i64()).unwrap_or(0),
+            timestamp: v.get("timestamp").and_then(|x| x.as_u64()).unwrap_or(0),
+            formatted_time: v.get("formatted_time").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            event_type: v.get("event_type").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            details: v.get("details").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            status: v.get("status").and_then(|x| x.as_str()).unwrap_or("INFO").to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct LoginAttempt {
+    pub timestamp: u64,
+    pub success: bool,
+}
+
+impl LoginAttempt {
+    pub fn to_json(&self) -> Value {
+        json!({ "timestamp": self.timestamp, "success": self.success })
+    }
+
+    pub fn from_json(v: &Value) -> Self {
+        Self {
+            timestamp: v.get("timestamp").and_then(|x| x.as_u64()).unwrap_or(0),
+            success: v.get("success").and_then(|x| x.as_bool()).unwrap_or(false),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct EncryptedBlob {
+    pub nonce_hex: String,
+    pub ciphertext_hex: String,
+}
+
+impl EncryptedBlob {
+    pub fn to_json(&self) -> Value {
+        json!({ "nonce_hex": self.nonce_hex, "ciphertext_hex": self.ciphertext_hex })
+    }
+
+    pub fn from_json(v: &Value) -> Option<Self> {
+        if v.is_null() {
+            return None;
+        }
+        Some(Self {
+            nonce_hex: v.get("nonce_hex")?.as_str()?.to_string(),
+            ciphertext_hex: v.get("ciphertext_hex")?.as_str()?.to_string(),
+        })
+    }
+}
+
+/// Inner decrypted payload: zero metadata is exposed on disk!
+#[derive(Debug, Clone, Default)]
+struct VaultInnerPayload {
+    pub mfa_secret: String,
+    pub items: Vec<VaultItem>,
+    pub logs: Vec<AuditLogEntry>,
+    pub next_item_id: i64,
+    pub next_log_id: i64,
+}
+
+impl VaultInnerPayload {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "mfa_secret": self.mfa_secret,
+            "items": self.items.iter().map(|i| i.to_json()).collect::<Vec<_>>(),
+            "logs": self.logs.iter().map(|l| l.to_json()).collect::<Vec<_>>(),
+            "next_item_id": self.next_item_id,
+            "next_log_id": self.next_log_id,
+        })
+    }
+
+    pub fn from_json(v: &Value) -> Self {
+        let items = v
+            .get("items")
+            .and_then(|x| x.as_array())
+            .map(|a| a.iter().map(VaultItem::from_json).collect())
+            .unwrap_or_default();
+        let logs = v
+            .get("logs")
+            .and_then(|x| x.as_array())
+            .map(|a| a.iter().map(AuditLogEntry::from_json).collect())
+            .unwrap_or_default();
+        Self {
+            mfa_secret: v.get("mfa_secret").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            items,
+            logs,
+            next_item_id: v.get("next_item_id").and_then(|x| x.as_i64()).unwrap_or(1),
+            next_log_id: v.get("next_log_id").and_then(|x| x.as_i64()).unwrap_or(1),
+        }
+    }
+}
+
+/// Outer disk container: only public KDF params, wrapped keys, and encrypted payload blob.
+#[derive(Debug, Clone, Default)]
+struct VaultContainer {
+    pub format: String,
+    pub config: HashMap<String, String>,
+    pub wrapped_key_master: Option<EncryptedBlob>,
+    pub wrapped_key_recovery: Option<EncryptedBlob>,
+    pub encrypted_payload: Option<EncryptedBlob>,
+    pub attempts: Vec<LoginAttempt>,
+}
+
+impl VaultContainer {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "format": self.format,
+            "config": self.config,
+            "wrapped_key_master": self.wrapped_key_master.as_ref().map(|b| b.to_json()),
+            "wrapped_key_recovery": self.wrapped_key_recovery.as_ref().map(|b| b.to_json()),
+            "encrypted_payload": self.encrypted_payload.as_ref().map(|b| b.to_json()),
+            "attempts": self.attempts.iter().map(|a| a.to_json()).collect::<Vec<_>>(),
+        })
+    }
+
+    pub fn from_json(v: &Value) -> Self {
+        let mut config = HashMap::new();
+        if let Some(obj) = v.get("config").and_then(|x| x.as_object()) {
+            for (k, val) in obj {
+                if let Some(s) = val.as_str() {
+                    config.insert(k.clone(), s.to_string());
+                }
+            }
+        }
+        let attempts = v
+            .get("attempts")
+            .and_then(|x| x.as_array())
+            .map(|a| a.iter().map(LoginAttempt::from_json).collect())
+            .unwrap_or_default();
+
+        Self {
+            format: v.get("format").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            config,
+            wrapped_key_master: v.get("wrapped_key_master").and_then(EncryptedBlob::from_json),
+            wrapped_key_recovery: v.get("wrapped_key_recovery").and_then(EncryptedBlob::from_json),
+            encrypted_payload: v.get("encrypted_payload").and_then(EncryptedBlob::from_json),
+            attempts,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct HealthAuditResult {
+    pub total_items: usize,
+    pub total_logins: usize,
+    pub trashed_count: usize,
+    pub health_score: u32,
+    pub weak_count: usize,
+    pub weak_items: Vec<Value>,
+    pub reused_count: usize,
+    pub reused_groups: Vec<Vec<Value>>,
+    pub stale_count: usize,
+    pub stale_items: Vec<Value>,
+    pub expired_count: usize,
+    pub expired_items: Vec<Value>,
+    pub missing_2fa_count: usize,
+    pub missing_2fa_items: Vec<Value>,
+}
+
+impl HealthAuditResult {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "total_items": self.total_items,
+            "total_logins": self.total_logins,
+            "trashed_count": self.trashed_count,
+            "health_score": self.health_score,
+            "weak_count": self.weak_count,
+            "weak_items": self.weak_items,
+            "reused_count": self.reused_count,
+            "reused_groups": self.reused_groups,
+            "stale_count": self.stale_count,
+            "stale_items": self.stale_items,
+            "expired_count": self.expired_count,
+            "expired_items": self.expired_items,
+            "missing_2fa_count": self.missing_2fa_count,
+            "missing_2fa_items": self.missing_2fa_items,
+        })
+    }
+}
+
+struct DbState {
+    container: VaultContainer,
+    /// Present in memory ONLY while the vault is unlocked. Zeroized on lock!
+    unlocked_payload: Option<VaultInnerPayload>,
+    vault_key: Option<[u8; 32]>,
+}
+
+pub struct VaultDatabase {
+    pub db_path: Mutex<String>,
+    state: Mutex<DbState>,
+}
+
+impl VaultDatabase {
+    pub fn new(path: &str) -> Result<Self, String> {
+        let container = Self::load_from_disk(path)?;
+        Ok(Self {
+            db_path: Mutex::new(path.to_string()),
+            state: Mutex::new(DbState {
+                container,
+                unlocked_payload: None,
+                vault_key: None,
+            }),
+        })
+    }
+
+    pub fn get_path(&self) -> String {
+        self.db_path.lock().unwrap().clone()
+    }
+
+    /// Switches active vault file cleanly, wiping any in-memory decrypted payload.
+    pub fn switch_vault(&self, new_path: &str) -> Result<(), String> {
+        let container = Self::load_from_disk(new_path)?;
+        {
+            let mut p = self.db_path.lock().unwrap();
+            *p = new_path.to_string();
+        }
+        let mut st = self.state.lock().unwrap();
+        Self::wipe_unlocked_state(&mut st);
+        st.container = container;
+        Ok(())
+    }
+
+    fn wipe_unlocked_state(st: &mut DbState) {
+        if let Some(mut vk) = st.vault_key.take() {
+            vk.zeroize();
+        }
+        if let Some(mut payload) = st.unlocked_payload.take() {
+            payload.mfa_secret.zeroize();
+            for item in &mut payload.items {
+                item.title.zeroize();
+            }
+            payload.items.clear();
+            payload.logs.clear();
+        }
+    }
+
+    pub fn lock_and_wipe(&self) {
+        let mut st = self.state.lock().unwrap();
+        if st.unlocked_payload.is_some() && st.vault_key.is_some() {
+            let _ = Self::push_log_locked(&mut st, "VAULT_LOCKED", "Vault locked & memory wiped", "INFO");
+            let _ = Self::encrypt_and_persist_locked(&self.get_path(), &mut st);
+        }
+        Self::wipe_unlocked_state(&mut st);
+    }
+
+    fn load_from_disk(path: &str) -> Result<VaultContainer, String> {
+        if !Path::new(path).exists() {
+            return Ok(VaultContainer {
+                format: "securavault_v3".to_string(),
+                ..Default::default()
+            });
+        }
+
+        let mut file = File::open(path).map_err(|e| e.to_string())?;
+        let mut content = String::new();
+        if file.read_to_string(&mut content).is_ok() && !content.trim().is_empty() {
+            if let Ok(val) = serde_json::from_str::<Value>(&content) {
+                return Ok(VaultContainer::from_json(&val));
+            }
+        }
+
+        Ok(VaultContainer {
+            format: "securavault_v3".to_string(),
+            ..Default::default()
+        })
+    }
+
+    fn persist_container(path: &str, container: &VaultContainer) -> Result<(), String> {
+        let json_str = serde_json::to_string_pretty(&container.to_json()).map_err(|e| e.to_string())?;
+        let temp_path = format!("{}.tmp.{}", path, rand::thread_rng().gen::<u32>());
+
+        if let Some(parent) = Path::new(path).parent() {
+            if !parent.as_os_str().is_empty() && !parent.exists() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+        }
+
+        {
+            let mut file = File::create(&temp_path).map_err(|e| e.to_string())?;
+            file.write_all(json_str.as_bytes())
+                .map_err(|e| e.to_string())?;
+            file.flush().map_err(|e| e.to_string())?;
+        }
+
+        let _ = fs::remove_file(path);
+        fs::rename(&temp_path, path).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    fn encrypt_and_persist_locked(path: &str, st: &mut DbState) -> Result<(), String> {
+        if let (Some(vk), Some(payload)) = (&st.vault_key, &st.unlocked_payload) {
+            let json_bytes = serde_json::to_vec(&payload.to_json()).map_err(|e| e.to_string())?;
+            let (nonce, ciphertext) = SecurityCore::encrypt_bytes(vk, &json_bytes)?;
+            st.container.format = "securavault_v3".to_string();
+            st.container.encrypted_payload = Some(EncryptedBlob {
+                nonce_hex: hex::encode(nonce),
+                ciphertext_hex: hex::encode(ciphertext),
+            });
+        }
+        Self::persist_container(path, &st.container)
+    }
+
+    fn push_log_locked(
+        st: &mut DbState,
+        event_type: &str,
+        details: &str,
+        status: &str,
+    ) -> Result<(), String> {
+        if let Some(payload) = st.unlocked_payload.as_mut() {
+            let now = now_secs();
+            let id = payload.next_log_id.max(1);
+            payload.next_log_id = id + 1;
+            payload.logs.push(AuditLogEntry {
+                id,
+                timestamp: now,
+                formatted_time: format_timestamp(now),
+                event_type: event_type.to_string(),
+                details: details.to_string(),
+                status: status.to_string(),
+            });
+            if payload.logs.len() > 400 {
+                payload.logs.remove(0);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn is_initialized(&self) -> bool {
+        let st = self.state.lock().unwrap();
+        st.container.config.contains_key("auth_verifier")
+    }
+
+    pub fn is_unlocked(&self) -> bool {
+        let st = self.state.lock().unwrap();
+        st.vault_key.is_some() && st.unlocked_payload.is_some()
+    }
+
+    pub fn get_config_value(&self, key: &str, default: &str) -> String {
+        let st = self.state.lock().unwrap();
+        if key == "mfa_secret" {
+            if let Some(p) = &st.unlocked_payload {
+                if !p.mfa_secret.is_empty() {
+                    return p.mfa_secret.clone();
+                }
+            }
+        }
+        st.container
+            .config
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| default.to_string())
+    }
+
+    pub fn set_config_value(&self, key: &str, value: &str) {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        st.container
+            .config
+            .insert(key.to_string(), value.to_string());
+        let _ = Self::encrypt_and_persist_locked(&path, &mut st);
+    }
+
+    pub fn setup_vault(
+        &self,
+        master_password: &str,
+        hw_bound: bool,
+        keyfile_bytes: Option<&[u8]>,
+        mfa_enabled: bool,
+        mfa_secret: &str,
+    ) -> Result<([u8; 32], String), String> {
+        let mut salt = [0u8; 16];
+        rand::thread_rng().fill(&mut salt);
+
+        let keyfile_required = keyfile_bytes.map(|b| !b.is_empty()).unwrap_or(false);
+        let mut master_key =
+            SecurityCore::derive_master_key_v3(master_password, &salt, hw_bound, keyfile_bytes)?;
+        let verifier = SecurityCore::hash_password_for_verification(&master_key, &salt);
+
+        // Generate independent random 256-bit Vault Data Key (just like KeePass master/data key split!)
+        let mut vault_key = [0u8; 32];
+        rand::thread_rng().fill(&mut vault_key);
+
+        let recovery_key = SecurityCore::generate_recovery_key();
+        let rec_hash = SecurityCore::hash_recovery_key(&recovery_key);
+        let mut rec_wrap_key = SecurityCore::derive_recovery_wrap_key(&recovery_key);
+
+        let (m_nonce, m_ct) = SecurityCore::encrypt_bytes(&master_key, &vault_key)?;
+        let (r_nonce, r_ct) = SecurityCore::encrypt_bytes(&rec_wrap_key, &vault_key)?;
+        rec_wrap_key.zeroize();
+
+        let now = now_secs();
+        let path = self.get_path();
+
+        let mut st = self.state.lock().unwrap();
+        st.container.format = "securavault_v3".to_string();
+        st.container.config.clear();
+        st.container
+            .config
+            .insert("salt_hex".to_string(), hex::encode(salt));
+        st.container
+            .config
+            .insert("auth_verifier".to_string(), verifier);
+        st.container.config.insert(
+            "hw_bound".to_string(),
+            if hw_bound { "1" } else { "0" }.to_string(),
+        );
+        st.container.config.insert(
+            "keyfile_required".to_string(),
+            if keyfile_required { "1" } else { "0" }.to_string(),
+        );
+        st.container.config.insert(
+            "mfa_enabled".to_string(),
+            if mfa_enabled { "1" } else { "0" }.to_string(),
+        );
+        st.container
+            .config
+            .insert("recovery_key_hash".to_string(), rec_hash);
+        st.container
+            .config
+            .insert("created_at".to_string(), now.to_string());
+        st.container
+            .config
+            .insert("theme".to_string(), "obsidian".to_string());
+        st.container
+            .config
+            .insert("auto_lock_minutes".to_string(), "10".to_string());
+        st.container
+            .config
+            .insert("clipboard_timeout_secs".to_string(), "30".to_string());
+        st.container
+            .config
+            .insert("screen_protection".to_string(), "1".to_string());
+
+        st.container.wrapped_key_master = Some(EncryptedBlob {
+            nonce_hex: hex::encode(m_nonce),
+            ciphertext_hex: hex::encode(m_ct),
+        });
+        st.container.wrapped_key_recovery = Some(EncryptedBlob {
+            nonce_hex: hex::encode(r_nonce),
+            ciphertext_hex: hex::encode(r_ct),
+        });
+        st.container.attempts.clear();
+
+        st.vault_key = Some(vault_key);
+        st.unlocked_payload = Some(VaultInnerPayload {
+            mfa_secret: SecurityCore::extract_totp_secret(mfa_secret),
+            items: Vec::new(),
+            logs: Vec::new(),
+            next_item_id: 1,
+            next_log_id: 1,
+        });
+
+        Self::push_log_locked(
+            &mut st,
+            "VAULT_SETUP",
+            "SecuraVault v3 initialized (Zero-Metadata AES-256-GCM + Argon2id)",
+            "SUCCESS",
+        )?;
+        Self::encrypt_and_persist_locked(&path, &mut st)?;
+
+        let ret_key = master_key;
+        master_key.zeroize();
+        Ok((ret_key, recovery_key))
+    }
+
+    pub fn check_rate_limit(&self) -> (bool, u64) {
+        let now = now_secs();
+        let cutoff = now.saturating_sub(LOCKOUT_DURATION_SECS);
+
+        let st = self.state.lock().unwrap();
+        let failed_in_window: Vec<&LoginAttempt> = st
+            .container
+            .attempts
+            .iter()
+            .filter(|a| !a.success && a.timestamp > cutoff)
+            .collect();
+
+        if failed_in_window.len() >= MAX_FAILED_ATTEMPTS {
+            let last_fail = failed_in_window
+                .iter()
+                .map(|a| a.timestamp)
+                .max()
+                .unwrap_or(now);
+            let elapsed = now.saturating_sub(last_fail);
+            let remaining = LOCKOUT_DURATION_SECS.saturating_sub(elapsed);
+            return (true, remaining);
+        }
+        (false, 0)
+    }
+
+    /// Verifies password (+ optional keyfile) and unwraps the inner Vault Payload into RAM.
+    /// Does NOT finalize session unlock if 2FA is enabled—caller checks `get_mfa_secret_if_pending`.
+    pub fn authenticate_and_decrypt(
+        &self,
+        password: &str,
+        keyfile_bytes: Option<&[u8]>,
+    ) -> Result<([u8; 32], bool, String), String> {
+        let (is_locked, remaining) = self.check_rate_limit();
+        if is_locked {
+            return Err(format!(
+                "Vault locked due to repeated failed attempts. Retry in {}s.",
+                remaining
+            ));
+        }
+
+        let (salt_hex, expected_verifier, hw_bound, keyfile_required, mfa_enabled) = {
+            let st = self.state.lock().unwrap();
+            (
+                st.container.config.get("salt_hex").cloned().unwrap_or_default(),
+                st.container
+                    .config
+                    .get("auth_verifier")
+                    .cloned()
+                    .unwrap_or_default(),
+                st.container.config.get("hw_bound").map(|s| s == "1").unwrap_or(false),
+                st.container
+                    .config
+                    .get("keyfile_required")
+                    .map(|s| s == "1")
+                    .unwrap_or(false),
+                st.container
+                    .config
+                    .get("mfa_enabled")
+                    .map(|s| s == "1")
+                    .unwrap_or(false),
+            )
+        };
+
+        if salt_hex.is_empty() || expected_verifier.is_empty() {
+            return Err("Vault is not initialized.".to_string());
+        }
+
+        if keyfile_required && keyfile_bytes.map(|b| b.is_empty()).unwrap_or(true) {
+            return Err("This vault requires your Keyfile (.svkey) to unlock.".to_string());
+        }
+
+        let salt = hex::decode(&salt_hex).map_err(|e| e.to_string())?;
+        let master_key =
+            SecurityCore::derive_master_key_v3(password, &salt, hw_bound, keyfile_bytes)?;
+        let calc_verifier = SecurityCore::hash_password_for_verification(&master_key, &salt);
+
+        let now = now_secs();
+        let path = self.get_path();
+
+        if !SecurityCore::constant_time_eq(&calc_verifier, &expected_verifier) {
+            let mut st = self.state.lock().unwrap();
+            st.container.attempts.push(LoginAttempt {
+                timestamp: now,
+                success: false,
+            });
+            let _ = Self::persist_container(&path, &st.container);
+            return Err("Incorrect master password or keyfile.".to_string());
+        }
+
+        // Unwrap Vault Key and decrypt inner payload
+        let mut st = self.state.lock().unwrap();
+        let wrapped = st
+            .container
+            .wrapped_key_master
+            .as_ref()
+            .ok_or_else(|| "Corrupted vault: missing wrapped key".to_string())?;
+        let w_nonce = hex::decode(&wrapped.nonce_hex).map_err(|e| e.to_string())?;
+        let w_ct = hex::decode(&wrapped.ciphertext_hex).map_err(|e| e.to_string())?;
+        let vk_vec = SecurityCore::decrypt_bytes(&master_key, &w_nonce, &w_ct)?;
+        if vk_vec.len() != 32 {
+            return Err("Invalid vault key length".to_string());
+        }
+        let mut vault_key = [0u8; 32];
+        vault_key.copy_from_slice(&vk_vec);
+
+        let enc_payload = st
+            .container
+            .encrypted_payload
+            .as_ref()
+            .ok_or_else(|| "Corrupted vault: missing encrypted payload".to_string())?;
+        let p_nonce = hex::decode(&enc_payload.nonce_hex).map_err(|e| e.to_string())?;
+        let p_ct = hex::decode(&enc_payload.ciphertext_hex).map_err(|e| e.to_string())?;
+        let plain_bytes = SecurityCore::decrypt_bytes(&vault_key, &p_nonce, &p_ct)?;
+        let payload_val: Value =
+            serde_json::from_slice(&plain_bytes).map_err(|e| e.to_string())?;
+        let payload = VaultInnerPayload::from_json(&payload_val);
+
+        let mfa_secret = payload.mfa_secret.clone();
+
+        st.container.attempts.push(LoginAttempt {
+            timestamp: now,
+            success: true,
+        });
+        st.vault_key = Some(vault_key);
+        st.unlocked_payload = Some(payload);
+
+        if !mfa_enabled || mfa_secret.is_empty() {
+            Self::push_log_locked(
+                &mut st,
+                "LOGIN_SUCCESS",
+                "Master key + Argon2id authentication successful",
+                "SUCCESS",
+            )?;
+            Self::encrypt_and_persist_locked(&path, &mut st)?;
+        }
+
+        Ok((master_key, mfa_enabled && !mfa_secret.is_empty(), mfa_secret))
+    }
+
+    /// Called after 2FA verification succeeds, or wipes memory if aborted.
+    pub fn record_mfa_login_result(&self, ok: bool) {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        if ok {
+            let _ = Self::push_log_locked(
+                &mut st,
+                "LOGIN_SUCCESS",
+                "2FA + Master authentication successful",
+                "SUCCESS",
+            );
+            let _ = Self::encrypt_and_persist_locked(&path, &mut st);
+        } else {
+            Self::wipe_unlocked_state(&mut st);
+        }
+    }
+
+    pub fn change_master_credentials(
+        &self,
+        new_password: &str,
+        hw_bound: bool,
+        new_keyfile_bytes: Option<&[u8]>,
+    ) -> Result<[u8; 32], String> {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        let vault_key = st
+            .vault_key
+            .ok_or_else(|| "Vault must be unlocked to change credentials".to_string())?;
+
+        let mut salt = [0u8; 16];
+        rand::thread_rng().fill(&mut salt);
+
+        let keyfile_required = new_keyfile_bytes.map(|b| !b.is_empty()).unwrap_or(false);
+        let new_master_key = SecurityCore::derive_master_key_v3(
+            new_password,
+            &salt,
+            hw_bound,
+            new_keyfile_bytes,
+        )?;
+        let verifier = SecurityCore::hash_password_for_verification(&new_master_key, &salt);
+        let (m_nonce, m_ct) = SecurityCore::encrypt_bytes(&new_master_key, &vault_key)?;
+
+        st.container
+            .config
+            .insert("salt_hex".to_string(), hex::encode(salt));
+        st.container
+            .config
+            .insert("auth_verifier".to_string(), verifier);
+        st.container.config.insert(
+            "hw_bound".to_string(),
+            if hw_bound { "1" } else { "0" }.to_string(),
+        );
+        st.container.config.insert(
+            "keyfile_required".to_string(),
+            if keyfile_required { "1" } else { "0" }.to_string(),
+        );
+        st.container.wrapped_key_master = Some(EncryptedBlob {
+            nonce_hex: hex::encode(m_nonce),
+            ciphertext_hex: hex::encode(m_ct),
+        });
+
+        Self::push_log_locked(
+            &mut st,
+            "CREDENTIALS_ROTATED",
+            "Master password / keyfile binding rotated cleanly",
+            "SUCCESS",
+        )?;
+        Self::encrypt_and_persist_locked(&path, &mut st)?;
+        Ok(new_master_key)
+    }
+
+    pub fn reset_master_password_with_recovery(
+        &self,
+        recovery_key: &str,
+        new_password: &str,
+    ) -> Result<String, String> {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+
+        let stored_hash = st
+            .container
+            .config
+            .get("recovery_key_hash")
+            .cloned()
+            .unwrap_or_default();
+        if stored_hash.is_empty() {
+            return Err("Recovery key not configured.".to_string());
+        }
+
+        if !SecurityCore::constant_time_eq(&SecurityCore::hash_recovery_key(recovery_key), &stored_hash) {
+            return Err("Invalid emergency recovery key.".to_string());
+        }
+
+        // Unwrap Vault Data Key using Recovery Wrap Key -> preserves ALL items!
+        let wrapped_rec = st
+            .container
+            .wrapped_key_recovery
+            .as_ref()
+            .ok_or_else(|| "Missing wrapped recovery key".to_string())?;
+        let r_nonce = hex::decode(&wrapped_rec.nonce_hex).map_err(|e| e.to_string())?;
+        let r_ct = hex::decode(&wrapped_rec.ciphertext_hex).map_err(|e| e.to_string())?;
+        let mut old_rec_wrap = SecurityCore::derive_recovery_wrap_key(recovery_key);
+        let vk_vec = SecurityCore::decrypt_bytes(&old_rec_wrap, &r_nonce, &r_ct)?;
+        old_rec_wrap.zeroize();
+
+        let mut vault_key = [0u8; 32];
+        vault_key.copy_from_slice(&vk_vec);
+
+        // Decrypt payload temporarily so we can log the recovery event
+        let enc_payload = st
+            .container
+            .encrypted_payload
+            .as_ref()
+            .ok_or_else(|| "Missing encrypted payload".to_string())?;
+        let p_nonce = hex::decode(&enc_payload.nonce_hex).map_err(|e| e.to_string())?;
+        let p_ct = hex::decode(&enc_payload.ciphertext_hex).map_err(|e| e.to_string())?;
+        let plain = SecurityCore::decrypt_bytes(&vault_key, &p_nonce, &p_ct)?;
+        let payload_val: Value =
+            serde_json::from_slice(&plain).map_err(|e| e.to_string())?;
+        let payload = VaultInnerPayload::from_json(&payload_val);
+
+        // Re-wrap with new password (clears keyfile lock if user lost it too)
+        let mut salt = [0u8; 16];
+        rand::thread_rng().fill(&mut salt);
+        let hw_bound = st
+            .container
+            .config
+            .get("hw_bound")
+            .map(|s| s == "1")
+            .unwrap_or(false);
+        let mut new_master_key =
+            SecurityCore::derive_master_key_v3(new_password, &salt, hw_bound, None)?;
+        let new_verifier = SecurityCore::hash_password_for_verification(&new_master_key, &salt);
+        let (m_nonce, m_ct) = SecurityCore::encrypt_bytes(&new_master_key, &vault_key)?;
+        new_master_key.zeroize();
+
+        // Issue fresh recovery key
+        let new_recovery = SecurityCore::generate_recovery_key();
+        let new_rec_hash = SecurityCore::hash_recovery_key(&new_recovery);
+        let mut new_rec_wrap = SecurityCore::derive_recovery_wrap_key(&new_recovery);
+        let (nr_nonce, nr_ct) = SecurityCore::encrypt_bytes(&new_rec_wrap, &vault_key)?;
+        new_rec_wrap.zeroize();
+
+        st.container
+            .config
+            .insert("salt_hex".to_string(), hex::encode(salt));
+        st.container
+            .config
+            .insert("auth_verifier".to_string(), new_verifier);
+        st.container
+            .config
+            .insert("keyfile_required".to_string(), "0".to_string());
+        st.container
+            .config
+            .insert("recovery_key_hash".to_string(), new_rec_hash);
+        st.container.wrapped_key_master = Some(EncryptedBlob {
+            nonce_hex: hex::encode(m_nonce),
+            ciphertext_hex: hex::encode(m_ct),
+        });
+        st.container.wrapped_key_recovery = Some(EncryptedBlob {
+            nonce_hex: hex::encode(nr_nonce),
+            ciphertext_hex: hex::encode(nr_ct),
+        });
+        st.container.attempts.clear();
+
+        st.vault_key = Some(vault_key);
+        st.unlocked_payload = Some(payload);
+        Self::push_log_locked(
+            &mut st,
+            "RECOVERY_SUCCESS",
+            "Master password reset via Emergency Recovery Key (all vault entries preserved)",
+            "SUCCESS",
+        )?;
+        Self::encrypt_and_persist_locked(&path, &mut st)?;
+        // Re-lock until user logs in with new password
+        Self::wipe_unlocked_state(&mut st);
+
+        Ok(new_recovery)
+    }
+
+    pub fn create_item(
+        &self,
+        item_type: &str,
+        title: &str,
+        data: &serde_json::Value,
+        category: &str,
+        tags: &str,
+        is_favorite: bool,
+        expires_at: Option<u64>,
+    ) -> Result<i64, String> {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        let now = now_secs();
+
+        let new_id = {
+            let payload = st
+                .unlocked_payload
+                .as_mut()
+                .ok_or_else(|| "Vault is locked".to_string())?;
+            let id = payload.next_item_id.max(1);
+            payload.next_item_id = id + 1;
+
+            payload.items.push(VaultItem {
+                id,
+                item_type: item_type.to_string(),
+                title: title.trim().to_string(),
+                category: if category.trim().is_empty() {
+                    "General".to_string()
+                } else {
+                    category.trim().to_string()
+                },
+                tags: tags.trim().to_string(),
+                is_favorite,
+                is_trashed: false,
+                trashed_at: None,
+                expires_at,
+                created_at: now,
+                updated_at: now,
+                data: data.clone(),
+                history: Vec::new(),
+            });
+            id
+        };
+
+        Self::push_log_locked(
+            &mut st,
+            "ITEM_CREATED",
+            &format!("Created {} item: '{}'", item_type, title.trim()),
+            "SUCCESS",
+        )?;
+        Self::encrypt_and_persist_locked(&path, &mut st)?;
+        Ok(new_id)
+    }
+
+    pub fn update_item(
+        &self,
+        id: i64,
+        title: &str,
+        data: &serde_json::Value,
+        category: &str,
+        tags: &str,
+        is_favorite: Option<bool>,
+        expires_at: Option<Option<u64>>,
+    ) -> Result<bool, String> {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        let now = now_secs();
+
+        {
+            let payload = st
+                .unlocked_payload
+                .as_mut()
+                .ok_or_else(|| "Vault is locked".to_string())?;
+            let item = payload
+                .items
+                .iter_mut()
+                .find(|i| i.id == id)
+                .ok_or_else(|| "Item not found".to_string())?;
+
+            // Archive password revision if password or username changed
+            let old_pwd = item
+                .data
+                .get("password")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let new_pwd = data
+                .get("password")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let old_user = item
+                .data
+                .get("username")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+
+            if !old_pwd.is_empty() && old_pwd != new_pwd {
+                item.history.insert(
+                    0,
+                    PasswordRevision {
+                        saved_at: item.updated_at,
+                        title: item.title.clone(),
+                        username: old_user,
+                        password: old_pwd,
+                    },
+                );
+                if item.history.len() > MAX_HISTORY_PER_ITEM {
+                    item.history.truncate(MAX_HISTORY_PER_ITEM);
+                }
+            }
+
+            item.title = title.trim().to_string();
+            item.category = if category.trim().is_empty() {
+                "General".to_string()
+            } else {
+                category.trim().to_string()
+            };
+            item.tags = tags.trim().to_string();
+            if let Some(fav) = is_favorite {
+                item.is_favorite = fav;
+            }
+            if let Some(exp) = expires_at {
+                item.expires_at = exp;
+            }
+            item.data = data.clone();
+            item.updated_at = now;
+        }
+
+        Self::push_log_locked(
+            &mut st,
+            "ITEM_UPDATED",
+            &format!("Updated item #{}: '{}'", id, title.trim()),
+            "SUCCESS",
+        )?;
+        Self::encrypt_and_persist_locked(&path, &mut st)?;
+        Ok(true)
+    }
+
+    pub fn trash_item(&self, id: i64) -> Result<bool, String> {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        let title_copy;
+        {
+            let payload = st
+                .unlocked_payload
+                .as_mut()
+                .ok_or_else(|| "Vault is locked".to_string())?;
+            let item = payload
+                .items
+                .iter_mut()
+                .find(|i| i.id == id)
+                .ok_or_else(|| "Item not found".to_string())?;
+            item.is_trashed = true;
+            item.trashed_at = Some(now_secs());
+            title_copy = item.title.clone();
+        }
+        Self::push_log_locked(
+            &mut st,
+            "ITEM_TRASHED",
+            &format!("Moved '{}' (#{}) to Recycle Bin", title_copy, id),
+            "INFO",
+        )?;
+        Self::encrypt_and_persist_locked(&path, &mut st)?;
+        Ok(true)
+    }
+
+    pub fn restore_item(&self, id: i64) -> Result<bool, String> {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        let title_copy;
+        {
+            let payload = st
+                .unlocked_payload
+                .as_mut()
+                .ok_or_else(|| "Vault is locked".to_string())?;
+            let item = payload
+                .items
+                .iter_mut()
+                .find(|i| i.id == id)
+                .ok_or_else(|| "Item not found".to_string())?;
+            item.is_trashed = false;
+            item.trashed_at = None;
+            title_copy = item.title.clone();
+        }
+        Self::push_log_locked(
+            &mut st,
+            "ITEM_RESTORED",
+            &format!("Restored '{}' (#{}) from Recycle Bin", title_copy, id),
+            "SUCCESS",
+        )?;
+        Self::encrypt_and_persist_locked(&path, &mut st)?;
+        Ok(true)
+    }
+
+    pub fn delete_item_permanently(&self, id: i64) -> Result<bool, String> {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        {
+            let payload = st
+                .unlocked_payload
+                .as_mut()
+                .ok_or_else(|| "Vault is locked".to_string())?;
+            let len_before = payload.items.len();
+            payload.items.retain(|i| i.id != id);
+            if payload.items.len() == len_before {
+                return Err("Item not found".to_string());
+            }
+        }
+        Self::push_log_locked(
+            &mut st,
+            "ITEM_DELETED",
+            &format!("Permanently purged item #{}", id),
+            "INFO",
+        )?;
+        Self::encrypt_and_persist_locked(&path, &mut st)?;
+        Ok(true)
+    }
+
+    pub fn empty_trash(&self) -> Result<usize, String> {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        let removed;
+        {
+            let payload = st
+                .unlocked_payload
+                .as_mut()
+                .ok_or_else(|| "Vault is locked".to_string())?;
+            let before = payload.items.len();
+            payload.items.retain(|i| !i.is_trashed);
+            removed = before - payload.items.len();
+        }
+        Self::push_log_locked(
+            &mut st,
+            "TRASH_EMPTIED",
+            &format!("Permanently shredded {} trashed items", removed),
+            "WARNING",
+        )?;
+        Self::encrypt_and_persist_locked(&path, &mut st)?;
+        Ok(removed)
+    }
+
+    pub fn toggle_favorite(&self, id: i64) -> Result<bool, String> {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        let new_state = {
+            let payload = st
+                .unlocked_payload
+                .as_mut()
+                .ok_or_else(|| "Vault is locked".to_string())?;
+            let item = payload
+                .items
+                .iter_mut()
+                .find(|i| i.id == id)
+                .ok_or_else(|| "Item not found".to_string())?;
+            item.is_favorite = !item.is_favorite;
+            item.is_favorite
+        };
+        Self::encrypt_and_persist_locked(&path, &mut st)?;
+        Ok(new_state)
+    }
+
+    pub fn get_all_items(&self, include_trashed: bool) -> Result<Vec<VaultItem>, String> {
+        let st = self.state.lock().unwrap();
+        let payload = st
+            .unlocked_payload
+            .as_ref()
+            .ok_or_else(|| "Vault is locked".to_string())?;
+        let mut items: Vec<VaultItem> = payload
+            .items
+            .iter()
+            .filter(|i| include_trashed || !i.is_trashed)
+            .cloned()
+            .collect();
+
+        items.sort_by(|a, b| {
+            b.is_favorite
+                .cmp(&a.is_favorite)
+                .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+        });
+        Ok(items)
+    }
+
+    pub fn get_item_by_id(&self, id: i64) -> Result<VaultItem, String> {
+        let st = self.state.lock().unwrap();
+        let payload = st
+            .unlocked_payload
+            .as_ref()
+            .ok_or_else(|| "Vault is locked".to_string())?;
+        payload
+            .items
+            .iter()
+            .find(|i| i.id == id)
+            .cloned()
+            .ok_or_else(|| "Item not found".to_string())
+    }
+
+    pub fn analyze_vault_health(&self) -> Result<HealthAuditResult, String> {
+        let all_items = self.get_all_items(true)?;
+        let trashed_count = all_items.iter().filter(|i| i.is_trashed).count();
+        let active: Vec<&VaultItem> = all_items.iter().filter(|i| !i.is_trashed).collect();
+        let logins: Vec<&&VaultItem> = active.iter().filter(|i| i.item_type == "login").collect();
+        let total_logins = logins.len();
+
+        let mut weak_items = Vec::new();
+        let mut reused_map: HashMap<String, Vec<serde_json::Value>> = HashMap::new();
+        let mut stale_items = Vec::new();
+        let mut expired_items = Vec::new();
+        let mut missing_2fa_items = Vec::new();
+
+        let now = now_secs();
+        let ninety_days = 90 * 86400;
+
+        for item in &active {
+            if let Some(exp) = item.expires_at {
+                if exp > 0 && exp <= now {
+                    expired_items.push(serde_json::json!({
+                        "id": item.id,
+                        "title": item.title,
+                        "expires_at": exp
+                    }));
+                }
+            }
+        }
+
+        for item in &logins {
+            let pwd = item
+                .data
+                .get("password")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let user = item
+                .data
+                .get("username")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let totp = item
+                .data
+                .get("totp_secret")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+
+            let ent = SecurityCore::calculate_entropy(pwd);
+            if pwd.len() < 12 || ent.score <= 2 {
+                weak_items.push(serde_json::json!({
+                    "id": item.id,
+                    "title": item.title,
+                    "username": user,
+                    "reason": format!("Weak: {} ({} chars)", ent.rating, pwd.len())
+                }));
+            }
+
+            if !pwd.is_empty() {
+                let hash = SecurityCore::sha256_hex(pwd);
+                reused_map.entry(hash).or_default().push(serde_json::json!({
+                    "id": item.id,
+                    "title": item.title,
+                    "username": user
+                }));
+            }
+
+            if now.saturating_sub(item.updated_at) > ninety_days {
+                stale_items.push(serde_json::json!({
+                    "id": item.id,
+                    "title": item.title,
+                    "username": user
+                }));
+            }
+
+            if totp.trim().is_empty() {
+                missing_2fa_items.push(serde_json::json!({
+                    "id": item.id,
+                    "title": item.title,
+                    "username": user
+                }));
+            }
+        }
+
+        let mut reused_groups = Vec::new();
+        let mut reused_count = 0;
+        for (_, group) in reused_map {
+            if group.len() > 1 {
+                reused_count += group.len();
+                reused_groups.push(group);
+            }
+        }
+
+        let health_score = if total_logins == 0 {
+            100
+        } else {
+            let deductions = (weak_items.len() * 20)
+                + (reused_count * 15)
+                + (stale_items.len() * 5)
+                + (expired_items.len() * 15);
+            let score = 100i32 - ((deductions as i32) / std::cmp::max(1, total_logins as i32));
+            score.clamp(0, 100) as u32
+        };
+
+        Ok(HealthAuditResult {
+            total_items: active.len(),
+            total_logins,
+            trashed_count,
+            health_score,
+            weak_count: weak_items.len(),
+            weak_items,
+            reused_count,
+            reused_groups,
+            stale_count: stale_items.len(),
+            stale_items,
+            expired_count: expired_items.len(),
+            expired_items,
+            missing_2fa_count: missing_2fa_items.len(),
+            missing_2fa_items,
+        })
+    }
+
+    pub fn get_audit_logs(&self, limit: usize) -> Result<Vec<AuditLogEntry>, String> {
+        let st = self.state.lock().unwrap();
+        let payload = st
+            .unlocked_payload
+            .as_ref()
+            .ok_or_else(|| "Vault is locked".to_string())?;
+        let mut logs = payload.logs.clone();
+        logs.reverse();
+        if logs.len() > limit {
+            logs.truncate(limit);
+        }
+        Ok(logs)
+    }
+
+    pub fn export_vault(
+        &self,
+        format: &str,
+        backup_password: Option<&str>,
+    ) -> Result<(String, String), String> {
+        let items = self.get_all_items(false)?;
+        let now = now_secs();
+        let path = self.get_path();
+
+        if format == "encrypted_json" || format == "svault" {
+            let pwd = backup_password.ok_or("Backup password required for encrypted export.")?;
+            let mut salt = [0u8; 16];
+            rand::thread_rng().fill(&mut salt);
+            let mut bk_key = SecurityCore::derive_master_key_v3(pwd, &salt, false, None)?;
+            let items_json: Vec<Value> = items.iter().map(|i| i.to_json()).collect();
+            let raw_json = serde_json::to_string_pretty(&serde_json::json!({
+                "version": "3.0-rust",
+                "exported_at": now,
+                "items": items_json
+            }))
+            .map_err(|e| e.to_string())?;
+
+            let (nonce, ciphertext) = SecurityCore::encrypt_data(&bk_key, &raw_json)?;
+            bk_key.zeroize();
+            let container = serde_json::json!({
+                "format": "securavault_encrypted_backup_v3",
+                "salt_hex": hex::encode(salt),
+                "nonce_hex": hex::encode(nonce),
+                "ciphertext_hex": hex::encode(ciphertext)
+            });
+            let filename = format!("secura_vault_backup_{}.svault", now);
+            {
+                let mut st = self.state.lock().unwrap();
+                let _ = Self::push_log_locked(
+                    &mut st,
+                    "VAULT_EXPORTED",
+                    &format!("Exported {} items (Encrypted .svault)", items.len()),
+                    "SUCCESS",
+                );
+                let _ = Self::encrypt_and_persist_locked(&path, &mut st);
+            }
+            Ok((serde_json::to_string_pretty(&container).unwrap(), filename))
+        } else if format == "csv" || format == "keepass_csv" {
+            let mut csv_str =
+                String::from("Title,Username,Password,URL,Notes,Group,TOTP_Secret\n");
+            for itm in &items {
+                let u = itm.data.get("username").and_then(|v| v.as_str()).unwrap_or("");
+                let p = itm.data.get("password").and_then(|v| v.as_str()).unwrap_or("");
+                let url = itm.data.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                let notes = itm.data.get("notes").and_then(|v| v.as_str()).unwrap_or("");
+                let totp = itm
+                    .data
+                    .get("totp_secret")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                csv_str.push_str(&format!(
+                    "\"{}\",\"{}\",\"{}\",\"{}\",\"{}\",\"{}\",\"{}\"\n",
+                    itm.title.replace('"', "\"\""),
+                    u.replace('"', "\"\""),
+                    p.replace('"', "\"\""),
+                    url.replace('"', "\"\""),
+                    notes.replace('"', "\"\""),
+                    itm.category.replace('"', "\"\""),
+                    totp.replace('"', "\"\"")
+                ));
+            }
+            let filename = format!("secura_keepass_export_{}.csv", now);
+            {
+                let mut st = self.state.lock().unwrap();
+                let _ = Self::push_log_locked(
+                    &mut st,
+                    "VAULT_EXPORTED",
+                    &format!("Exported {} items (KeePass CSV)", items.len()),
+                    "WARNING",
+                );
+                let _ = Self::encrypt_and_persist_locked(&path, &mut st);
+            }
+            Ok((csv_str, filename))
+        } else {
+            let items_json: Vec<Value> = items.iter().map(|i| i.to_json()).collect();
+            let json_str = serde_json::to_string_pretty(&serde_json::json!({
+                "version": "3.0-rust",
+                "exported_at": now,
+                "items": items_json
+            }))
+            .map_err(|e| e.to_string())?;
+            let filename = format!("secura_vault_export_{}.json", now);
+            {
+                let mut st = self.state.lock().unwrap();
+                let _ = Self::push_log_locked(
+                    &mut st,
+                    "VAULT_EXPORTED",
+                    &format!("Exported {} items (Plain JSON)", items.len()),
+                    "WARNING",
+                );
+                let _ = Self::encrypt_and_persist_locked(&path, &mut st);
+            }
+            Ok((json_str, filename))
+        }
+    }
+
+    /// Supports importing: SecuraVault JSON, Encrypted .svault JSON, KeePass 2.x XML, and KeePass/Chrome/Bitwarden CSV!
+    pub fn import_vault(
+        &self,
+        content: &str,
+        file_type: &str,
+        backup_password: Option<&str>,
+    ) -> Result<usize, String> {
+        let mut count = 0;
+        let trimmed = content.trim();
+
+        let detected = if file_type == "auto" {
+            if trimmed.starts_with('<') && trimmed.contains("<KeePassFile") {
+                "keepass_xml"
+            } else if trimmed.starts_with('{') || trimmed.starts_with('[') {
+                "json"
+            } else {
+                "csv"
+            }
+        } else {
+            file_type
+        };
+
+        if detected == "keepass_xml" {
+            let entries = parse_keepass_xml(trimmed);
+            for entry in entries {
+                let mut data = serde_json::json!({
+                    "username": entry.username,
+                    "password": entry.password,
+                    "url": entry.url,
+                    "notes": entry.notes,
+                    "totp_secret": entry.totp_secret,
+                });
+                if !entry.custom_fields.is_empty() {
+                    data["custom_fields"] = serde_json::json!(entry.custom_fields);
+                }
+                self.create_item(
+                    "login",
+                    &entry.title,
+                    &data,
+                    &entry.group,
+                    "keepass",
+                    false,
+                    None,
+                )?;
+                count += 1;
+            }
+        } else if detected == "csv" {
+            let rows = parse_csv_rows(trimmed);
+            if rows.is_empty() {
+                return Err("CSV file is empty".to_string());
+            }
+            let headers: Vec<String> = rows[0].iter().map(|h| h.to_lowercase()).collect();
+            let idx_title = find_col(&headers, &["title", "name", "account"]).unwrap_or(0);
+            let idx_user = find_col(&headers, &["username", "user", "login_username", "email"]);
+            let idx_pwd = find_col(&headers, &["password", "pass", "login_password"]);
+            let idx_url = find_col(&headers, &["url", "website", "login_uri", "web site"]);
+            let idx_notes = find_col(&headers, &["notes", "note", "comments"]);
+            let idx_group = find_col(&headers, &["group", "category", "folder"]);
+            let idx_totp = find_col(&headers, &["totp", "totp_secret", "otp"]);
+
+            for row in rows.iter().skip(1) {
+                if row.iter().all(|c| c.trim().is_empty()) {
+                    continue;
+                }
+                let title = row
+                    .get(idx_title)
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Imported Login");
+                let user = idx_user.and_then(|i| row.get(i)).map(|s| s.trim()).unwrap_or("");
+                let pwd = idx_pwd.and_then(|i| row.get(i)).map(|s| s.trim()).unwrap_or("");
+                let url = idx_url.and_then(|i| row.get(i)).map(|s| s.trim()).unwrap_or("");
+                let notes = idx_notes.and_then(|i| row.get(i)).map(|s| s.trim()).unwrap_or("");
+                let group = idx_group
+                    .and_then(|i| row.get(i))
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Imported");
+                let totp = idx_totp
+                    .and_then(|i| row.get(i))
+                    .map(|s| SecurityCore::extract_totp_secret(s))
+                    .unwrap_or_default();
+
+                let data = serde_json::json!({
+                    "username": user,
+                    "password": pwd,
+                    "url": url,
+                    "notes": notes,
+                    "totp_secret": totp
+                });
+                self.create_item("login", title, &data, group, "csv-import", false, None)?;
+                count += 1;
+            }
+        } else {
+            let parsed: serde_json::Value =
+                serde_json::from_str(trimmed).map_err(|e| format!("Invalid JSON: {}", e))?;
+
+            // Support Encrypted SecuraVault Backup
+            let actual_json = if parsed.get("format").and_then(|v| v.as_str())
+                == Some("securavault_encrypted_backup_v3")
+                || parsed.get("format").and_then(|v| v.as_str())
+                    == Some("securavault_encrypted_backup_v2")
+            {
+                let pwd = backup_password
+                    .filter(|s| !s.is_empty())
+                    .ok_or("This backup is encrypted. Please enter the backup password.")?;
+                let salt_hex = parsed
+                    .get("salt_hex")
+                    .and_then(|v| v.as_str())
+                    .ok_or("Missing salt")?;
+                let nonce_hex = parsed
+                    .get("nonce_hex")
+                    .and_then(|v| v.as_str())
+                    .ok_or("Missing nonce")?;
+                let ct_hex = parsed
+                    .get("ciphertext_hex")
+                    .and_then(|v| v.as_str())
+                    .ok_or("Missing ciphertext")?;
+                let salt = hex::decode(salt_hex).map_err(|e| e.to_string())?;
+                let nonce = hex::decode(nonce_hex).map_err(|e| e.to_string())?;
+                let ct = hex::decode(ct_hex).map_err(|e| e.to_string())?;
+                let mut bk_key = SecurityCore::derive_master_key_v3(pwd, &salt, false, None)?;
+                let plain = SecurityCore::decrypt_data(&bk_key, &nonce, &ct)?;
+                bk_key.zeroize();
+                serde_json::from_str::<serde_json::Value>(&plain).map_err(|e| e.to_string())?
+            } else {
+                parsed
+            };
+
+            let items_arr = if let Some(arr) = actual_json.get("items").and_then(|v| v.as_array()) {
+                arr
+            } else if let Some(arr) = actual_json.as_array() {
+                arr
+            } else {
+                return Err("Invalid JSON vault structure".to_string());
+            };
+
+            for item in items_arr {
+                let itype = item
+                    .get("item_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("login");
+                let title = item
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Imported Item");
+                let cat = item
+                    .get("category")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Imported");
+                let tags = item.get("tags").and_then(|v| v.as_str()).unwrap_or("");
+                let fav = item
+                    .get("is_favorite")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let data = item.get("data").cloned().unwrap_or(serde_json::json!({}));
+
+                self.create_item(itype, title, &data, cat, tags, fav, None)?;
+                count += 1;
+            }
+        }
+
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        let _ = Self::push_log_locked(
+            &mut st,
+            "VAULT_IMPORTED",
+            &format!("Imported {} items ({})", count, detected),
+            "SUCCESS",
+        );
+        let _ = Self::encrypt_and_persist_locked(&path, &mut st);
+        Ok(count)
+    }
+
+    pub fn self_destruct_vault(&self) -> Result<(), String> {
+        let path = self.get_path();
+        {
+            let mut st = self.state.lock().unwrap();
+            Self::wipe_unlocked_state(&mut st);
+            st.container = VaultContainer::default();
+        }
+        SecurityCore::shred_file(&path, 3)?;
+        SecurityCore::shred_file(&format!("{}.tmp", path), 3)?;
+        Ok(())
+    }
+}
+
+fn find_col(headers: &[String], candidates: &[&str]) -> Option<usize> {
+    for c in candidates {
+        if let Some(pos) = headers.iter().position(|h| h == c) {
+            return Some(pos);
+        }
+    }
+    None
+}
+
+/// RFC-4180 style CSV parser supporting quoted commas & escaped quotes.
+fn parse_csv_rows(input: &str) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let mut current_row = Vec::new();
+    let mut current_field = String::new();
+    let mut in_quotes = false;
+    let mut chars = input.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        if in_quotes {
+            if c == '"' {
+                if chars.peek() == Some(&'"') {
+                    chars.next();
+                    current_field.push('"');
+                } else {
+                    in_quotes = false;
+                }
+            } else {
+                current_field.push(c);
+            }
+        } else {
+            match c {
+                '"' => in_quotes = true,
+                ',' => {
+                    current_row.push(current_field.clone());
+                    current_field.clear();
+                }
+                '\r' => {}
+                '\n' => {
+                    current_row.push(current_field.clone());
+                    current_field.clear();
+                    rows.push(current_row.clone());
+                    current_row.clear();
+                }
+                _ => current_field.push(c),
+            }
+        }
+    }
+    if !current_field.is_empty() || !current_row.is_empty() {
+        current_row.push(current_field);
+        rows.push(current_row);
+    }
+    rows
+}
+
+struct KeePassParsedEntry {
+    title: String,
+    username: String,
+    password: String,
+    url: String,
+    notes: String,
+    totp_secret: String,
+    group: String,
+    custom_fields: Vec<serde_json::Value>,
+}
+
+/// Lightweight zero-dependency KeePass 2.x XML importer (`<KeePassFile>`).
+fn parse_keepass_xml(xml: &str) -> Vec<KeePassParsedEntry> {
+    let mut results = Vec::new();
+    let mut cursor = 0;
+
+    while let Some(entry_start_rel) = xml[cursor..].find("<Entry>") {
+        let entry_start = cursor + entry_start_rel;
+        // Skip entries nested inside <History>
+        let prefix = &xml[..entry_start];
+        let last_hist_open = prefix.rfind("<History>");
+        let last_hist_close = prefix.rfind("</History>");
+        let inside_history = match (last_hist_open, last_hist_close) {
+            (Some(o), Some(c)) => o > c,
+            (Some(_), None) => true,
+            _ => false,
+        };
+
+        let Some(entry_end_rel) = xml[entry_start..].find("</Entry>") else {
+            break;
+        };
+        let entry_end = entry_start + entry_end_rel + "</Entry>".len();
+        cursor = entry_end;
+
+        if inside_history {
+            continue;
+        }
+
+        let block = &xml[entry_start..entry_end];
+        let mut entry = KeePassParsedEntry {
+            title: "KeePass Entry".to_string(),
+            username: String::new(),
+            password: String::new(),
+            url: String::new(),
+            notes: String::new(),
+            totp_secret: String::new(),
+            group: "KeePass Import".to_string(),
+            custom_fields: Vec::new(),
+        };
+
+        // Determine nearest enclosing group name if available
+        if let Some(grp_pos) = prefix.rfind("<Group>") {
+            if let Some(name) = extract_xml_tag(&xml[grp_pos..entry_start], "Name") {
+                if !name.is_empty() {
+                    entry.group = decode_xml_entities(&name);
+                }
+            }
+        }
+
+        // Parse <String><Key>...</Key><Value ...>...</Value></String>
+        let mut s_pos = 0;
+        while let Some(str_start_rel) = block[s_pos..].find("<String>") {
+            let s_start = s_pos + str_start_rel;
+            let Some(str_end_rel) = block[s_start..].find("</String>") else {
+                break;
+            };
+            let s_end = s_start + str_end_rel + "</String>".len();
+            s_pos = s_end;
+
+            let pair = &block[s_start..s_end];
+            let k = extract_xml_tag(pair, "Key")
+                .map(|s| decode_xml_entities(&s))
+                .unwrap_or_default();
+            let v = extract_xml_tag(pair, "Value")
+                .map(|s| decode_xml_entities(&s))
+                .unwrap_or_default();
+
+            match k.as_str() {
+                "Title" => {
+                    if !v.is_empty() {
+                        entry.title = v;
+                    }
+                }
+                "UserName" => entry.username = v,
+                "Password" => entry.password = v,
+                "URL" => entry.url = v,
+                "Notes" => entry.notes = v,
+                "otp" | "TOTP" | "TOTP Seed" => {
+                    entry.totp_secret = SecurityCore::extract_totp_secret(&v);
+                }
+                _ => {
+                    if !k.is_empty() && !v.is_empty() {
+                        let protected = pair.contains("Protected=\"True\"");
+                        entry.custom_fields.push(serde_json::json!({
+                            "label": k,
+                            "value": v,
+                            "protected": protected
+                        }));
+                    }
+                }
+            }
+        }
+
+        results.push(entry);
+    }
+
+    results
+}
+
+fn extract_xml_tag(src: &str, tag: &str) -> Option<String> {
+    let open_prefix = format!("<{}", tag);
+    let close_tag = format!("</{}>", tag);
+    let start = src.find(&open_prefix)?;
+    let after_open = &src[start..];
+    let gt = after_open.find('>')?;
+    // Handle self-closing tag like <Value />
+    if after_open[..gt].ends_with('/') {
+        return Some(String::new());
+    }
+    let content_start = start + gt + 1;
+    let end = src[content_start..].find(&close_tag)? + content_start;
+    Some(src[content_start..end].to_string())
+}
+
+fn decode_xml_entities(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+fn format_timestamp(ts: u64) -> String {
+    let secs = ts % 60;
+    let mins = (ts / 60) % 60;
+    let hours = (ts / 3600) % 24;
+    format!("{:02}:{:02}:{:02} (UTC)", hours, mins, secs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_zero_metadata_vault_and_keepass_features() {
+        let db_path = "test_vault_v3_keepass.db";
+        let _ = fs::remove_file(db_path);
+
+        let db = VaultDatabase::new(db_path).expect("DB init failed");
+        assert!(!db.is_initialized());
+
+        let keyfile = b"usb-drive-keyfile-material-123";
+        let (_mkey, rec_key) = db
+            .setup_vault("MasterP@ssw0rd2026!", false, Some(keyfile), false, "")
+            .expect("Setup failed");
+        assert!(db.is_initialized());
+
+        // Verify disk file leaks ZERO item titles
+        let item_data = serde_json::json!({
+            "username": "kartavya@example.com",
+            "password": "FirstPassword123!",
+            "url": "https://github.com",
+            "custom_fields": [{"label": "API Token", "value": "tok_999", "protected": true}]
+        });
+        let id = db
+            .create_item(
+                "login",
+                "TopSecretGitHubAccount",
+                &item_data,
+                "Work",
+                "dev",
+                true,
+                None,
+            )
+            .unwrap();
+
+        let raw_disk = fs::read_to_string(db_path).unwrap();
+        assert!(!raw_disk.contains("TopSecretGitHubAccount"));
+        assert!(!raw_disk.contains("kartavya@example.com"));
+
+        // Lock and re-authenticate with wrong/missing keyfile -> must fail
+        db.lock_and_wipe();
+        assert!(!db.is_unlocked());
+        assert!(db.authenticate_and_decrypt("MasterP@ssw0rd2026!", None).is_err());
+        assert!(db
+            .authenticate_and_decrypt("MasterP@ssw0rd2026!", Some(keyfile))
+            .is_ok());
+
+        // Update password -> verify Password History recorded
+        let updated_data = serde_json::json!({
+            "username": "kartavya@example.com",
+            "password": "SecondRotatedPassword456!",
+            "url": "https://github.com"
+        });
+        db.update_item(
+            id,
+            "TopSecretGitHubAccount",
+            &updated_data,
+            "Work",
+            "dev",
+            None,
+            None,
+        )
+        .unwrap();
+        let item = db.get_item_by_id(id).unwrap();
+        assert_eq!(item.history.len(), 1);
+        assert_eq!(item.history[0].password, "FirstPassword123!");
+
+        // Soft Trash + Restore + Empty Trash
+        db.trash_item(id).unwrap();
+        assert_eq!(db.get_all_items(false).unwrap().len(), 0);
+        assert_eq!(db.get_all_items(true).unwrap().len(), 1);
+        db.restore_item(id).unwrap();
+        assert_eq!(db.get_all_items(false).unwrap().len(), 1);
+
+        // KeePass XML import test
+        let kp_xml = r#"<?xml version="1.0" encoding="utf-8"?>
+        <KeePassFile><Root><Group><Name>Banking</Name>
+          <Entry>
+            <String><Key>Title</Key><Value>Chase Portal</Value></String>
+            <String><Key>UserName</Key><Value>alice</Value></String>
+            <String><Key>Password</Key><Value Protected="True">S3cr3t!</Value></String>
+            <String><Key>PIN</Key><Value Protected="True">4488</Value></String>
+          </Entry>
+        </Group></Root></KeePassFile>"#;
+        let imported = db.import_vault(kp_xml, "auto", None).unwrap();
+        assert_eq!(imported, 1);
+
+        // Emergency Recovery resets password while preserving ALL items!
+        db.lock_and_wipe();
+        let _new_rec = db
+            .reset_master_password_with_recovery(&rec_key, "BrandNewMaster2026!")
+            .unwrap();
+        db.authenticate_and_decrypt("BrandNewMaster2026!", None)
+            .unwrap();
+        assert_eq!(db.get_all_items(false).unwrap().len(), 2);
+
+        db.self_destruct_vault().unwrap();
+        assert!(!Path::new(db_path).exists());
+    }
+}

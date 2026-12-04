@@ -1,4 +1,34 @@
-.venv/
-build/
+# Rust build artifacts
+target/
+.cargo/
+**/*.rs.bk
+*.pdb
+*.exe
+*.rlib
+
+# Local vault databases, keyfiles & temporary files
+*.db
+*.db-wal
+*.db-shm
+*.db.tmp
+*.svault
+*.svkey
+*.tmp
+*.log
+
+# Python cache & virtual environment
 __pycache__/
-*.spec
+*.py[cod]
+*$py.class
+.pytest_cache/
+env/
+venv/
+.venv/
+
+# IDE / OS metadata
+.idea/
+.vscode/
+*.swp
+*~
+Thumbs.db
+Desktop.ini

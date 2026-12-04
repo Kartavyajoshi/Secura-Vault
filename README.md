@@ -1,44 +1,119 @@
-# <img src="https://github.com/user-attachments/assets/13204de2-dcf0-41e8-b6c3-f81ba4bbc5f9" width="40" height="40" valign="middle"> SecuraVault
+# <img src="secura_logo.png" width="45" height="45" valign="middle"> SecuraVault 3.0 (Rust Fortress Edition)
 
-**SecuraVault** is a lightweight, secure, and completely offline password management application. It is designed for users who want to keep their digital life organized without trusting their data to the cloud.
+[![Rust](https://img.shields.io/badge/Language-Rust%202021-orange.svg?style=flat-square&logo=rust)](https://www.rust-lang.org)
+[![Security](https://img.shields.io/badge/Encryption-Zero--Metadata%20AES--256--GCM-blue.svg?style=flat-square)](https://csrc.nist.gov/publications/detail/sp/800-38d/final)
+[![KDF](https://img.shields.io/badge/Key%20Derivation-Argon2id%20%2B%20Keyfile-green.svg?style=flat-square)](https://www.password-hashing.net/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20Native%20Win32-lightgrey.svg?style=flat-square&logo=windows)](https://github.com/Kartavyajoshi/Secura-Vault)
+[![Zero Knowledge](https://img.shields.io/badge/Architecture-100%25%20Offline%20Zero--Knowledge-red.svg?style=flat-square)](#cryptographic--security-architecture)
 
----
-
-## ✨ Key Features
-
-* **100% Offline Privacy:** Your data never leaves your computer. No internet connection is required.
-* **Secure Local Storage:** All passwords are saved in a local database (`vault.db`) managed right on your device.
-* **Simple Interface:** A clean and easy-to-use GUI (Graphical User Interface) to add, view, and delete passwords quickly.
-* **Zero Installation:** The standalone application runs as a single file—no need to install complex software or Python environments.
-* **Portable:** Carry your vault on a USB drive and use it on any Windows machine.
+**SecuraVault 3.0** is a standalone, single-binary **Rust** password & secrets fortress designed to surpass **KeePass / KeePassXC** in both security and modern desktop UX — combining a **3-Pane Obsidian Titanium UI** with **Zero-Metadata AES-256-GCM disk encryption**, **Argon2id**, **Keyfile 2FA (`.svkey`)**, and **Native Win32 OS Auto-Type & Background Clipboard Scrubbing**.
 
 ---
 
-## 📥 How to Use SecuraVault
+## ⚡ Why SecuraVault Rust Beats KeePass
 
-1.  **Download:** Go to the [**Releases**](https://github.com/Kartavyajoshi/Secura-Vault/releases) section and download the latest `SecuraVault.exe`.
-2.  **Setup Folder:** Place the `.exe` file in a dedicated folder (e.g., `Documents/SecuraVault`).
-3.  **Launch:** Double-click the file to start managing your passwords.
-4.  **Important:** A file named `vault.db` will be created in the same folder. **Do not delete this file**, as it contains all your saved passwords.
-
-> [!TIP]
-> **Windows Security:** Since this is a custom-built app, Windows might show a "SmartScreen" warning. Click **"More Info"** and then **"Run Anyway"** to start the app.
-
----
-
-## 🛡️ Security Best Practices
-* **Backups:** Periodically copy your `vault.db` to a secure backup drive.
-* **Folder Security:** Keep the application folder in a place only you can access on your PC.
-
-## 💬 Feedback & Support
-* **Found a bug?** Open an [Issue](https://github.com/Kartavyajoshi/Secura-Vault/issues).
-* **Have a question?** Start a [Discussion](https://github.com/Kartavyajoshi/Secura-Vault/discussions).
-* **Want to contribute?** Feel free to fork the repo and submit a Pull Request!
+| Feature | KeePass / KeePassXC | **SecuraVault 3.0 (Rust Fortress)** |
+| :--- | :--- | :--- |
+| **User Interface** | Legacy Qt / WinForms UI | **3-Pane Obsidian Titanium Desktop UI** (Sidebar, List, Inspector) |
+| **Portable Single Binary** | Requires DLLs / Qt runtime | **100% Embedded Single `.exe`** (UI compiled inside binary via `include_bytes!`) |
+| **Disk Encryption** | `.kdbx` AES/ChaCha20 | **Zero-Metadata `.svault` v3**: titles, categories, custom fields, history & audit logs 100% encrypted |
+| **Key Derivation** | Password + Keyfile | **Triple-Factor KDF**: Master Password + Hardware UUID + `.svkey` Keyfile (Argon2id 64MB) |
+| **Recovery Without Data Loss** | No built-in recovery key | **24-Char Emergency Recovery Key** unwraps Vault Data Key without losing any passwords |
+| **Auto-Type** | Win32 keystroke typing | **Native Win32 `SendInput` Unicode Auto-Type** (`⚡ Auto-Type` button) |
+| **Clipboard Scrubber** | In-process timer | **OS-Level Background Scrubber** (`GetClipboardSequenceNumber` + `EmptyClipboard` even when minimized) |
+| **Password History** | Revision list | **Automatic Revision Archiving** (up to 20 revisions/entry) with instant reveal & copy |
+| **Migration** | Standard `.kdbx` / XML / CSV | **1-Click KeePass 2.x XML & CSV Importer** (preserves custom fields & 2FA TOTP seeds) |
+| **2FA Authenticator** | Hidden in entry properties | **Live Per-Entry TOTP + Ticking SVG Ring** & `otpauth://` URI support |
+| **Security Health** | Basic strength check | **Watchtower Audit**: Weak, Reused, Stale (>90d), Expired, & Missing 2FA + 1-Click Fix |
 
 ---
 
-### 👨‍💻 Developed by
+## 🛡️ Cryptographic & Security Architecture
+
+SecuraVault uses a **Split Vault Data Key** architecture so your master password can be rotated or recovered without re-encrypting or losing vault data, while leaking **zero entry metadata** on disk:
+
+```
+[ Master Password ] + [ Hardware UUID ] + [ Keyfile (.svkey) ]
+                        │
+                        ▼  Argon2id (t=4, m=64MB, p=4)
+               [ 256-bit Master Key ] ──► Unwraps ──► [ 256-bit Vault Data Key ]
+                                                                │
+[ Emergency Recovery Key ] ───────────► Unwraps ────────────────┘
+                                                                ▼
+                                                [ AES-256-GCM Encrypted Payload ]
+                                      (All Items, Titles, Custom Fields, History & Audit Logs)
+```
+
+1. **Zero-Metadata at Rest:** Inspecting `vault.db` / `.svault` reveals zero account titles, usernames, URLs, or audit logs.
+2. **RAM Zeroization:** `zeroize` wipes master keys, vault keys, and decrypted payloads from memory immediately on lock.
+3. **Rate-Limit Lockout:** Exponential lockout after 5 failed master password attempts.
+4. **NIST 800-88 File Shredder:** Emergency Self-Destruct overwrites disk files across 3 passes (`0x00`, `0xFF`, CSPRNG) before unlinking.
+
+---
+
+## 🚀 Quick Launch & Build
+
+### Run Native Rust App
+Double-click [run_rust.bat](run_rust.bat) or execute:
+```powershell
+.\SecuraVault_Rust.exe
+```
+Supported CLI flags:
+- `--vault work.svault` — Open or create a specific vault file
+- `--port 5173` — Bind to a specific localhost port
+- `--no-browser` — Start headless API server only
+- `--dev` — Serve live assets from `frontend/` instead of embedded binary assets
+
+### Build from Source
+```powershell
+cargo test
+cargo build
+```
+
+### Python Fallback Runner
+```powershell
+python secura.py --web
+```
+
+---
+
+## 💻 Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| **`Ctrl + K`** or **`/`** | Focus vault search |
+| **`Ctrl + N`** | Create new encrypted item |
+| **`Ctrl + L`** | Lock vault & wipe RAM immediately |
+| **`Esc`** | Close active modal |
+
+---
+
+## 📁 Project Structure
+
+```
+Secura-Vault/
+├── Cargo.toml            # Pure-Rust dependency manifest
+├── src/
+│   ├── main.rs           # Native entry point & standalone app window launcher
+│   ├── crypto.rs         # Argon2id, AES-256-GCM, Keyfile XML, RFC 6238 TOTP, NIST shredder
+│   ├── db.rs             # Zero-metadata encrypted vault v3, Recycle Bin, History, KeePass XML/CSV
+│   ├── win_native.rs     # Win32 SendInput Auto-Type & OS background clipboard scrubber
+│   └── server.rs         # 8-thread HTTP API + embedded frontend asset server
+├── frontend/             # Obsidian Titanium 3-Pane Desktop UI (embedded into binary)
+│   ├── index.html        # Application shell & modals
+│   ├── style.css         # Obsidian Titanium theme & layout
+│   ├── app.js            # Client Web Crypto TOTP, KeePass migration, reactive state
+│   ├── secura_logo.png   # Brand icon
+│   └── secura.ico        # Application icon
+├── backend/              # Python parity backend
+├── secura.py             # Python desktop/web runner
+├── run_rust.bat          # 1-Click Rust launcher
+└── build.bat             # Rust compiler script
+```
+
+---
+
+## 👨‍💻 Developed by
 **Kartavya Joshi**
 
----
-*Disclaimer: This software is provided "as is". Always keep a backup of your important credentials.*
+*Zero-Knowledge • Pure Rust • 100% Offline Privacy*
