@@ -4,6 +4,7 @@ use crate::win_native;
 use serde_json::json;
 use std::fs::File;
 use std::io::Read;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -28,13 +29,17 @@ pub struct VaultSession {
 }
 
 impl VaultSession {
-    pub fn new(db: VaultDatabase) -> Self {
-        let mut token_bytes = [0u8; 16];
+    fn fresh_token() -> String {
+        let mut token_bytes = [0u8; 32];
         rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut token_bytes);
+        hex::encode(token_bytes)
+    }
+
+    pub fn new(db: VaultDatabase) -> Self {
         Self {
             db,
             master_key: None,
-            session_token: hex::encode(token_bytes),
+            session_token: Self::fresh_token(),
             last_activity: get_now(),
             pending_mfa: false,
             mfa_temp_key: None,
@@ -66,6 +71,8 @@ impl VaultSession {
     }
 
     pub fn unlock(&mut self, key: [u8; 32]) {
+        // Rotate token on every privilege change (prevents session fixation / stale-token replay).
+        self.session_token = Self::fresh_token();
         self.master_key = Some(key);
         self.last_activity = get_now();
         self.pending_mfa = false;
@@ -74,6 +81,7 @@ impl VaultSession {
     }
 
     pub fn lock(&mut self) {
+        self.session_token = Self::fresh_token();
         if let Some(mut k) = self.master_key.take() {
             k.zeroize();
         }
@@ -125,6 +133,61 @@ pub fn run_api_server(
     Ok((arc_server, session, actual_port))
 }
 
+/// Allowed Host values are strictly loopback on our own port; Origin (when sent) must match too.
+fn origin_allowed(req: &Request, port: u16) -> bool {
+    let ok_hosts = [format!("127.0.0.1:{}", port), format!("localhost:{}", port)];
+    let ok_origins = [format!("http://127.0.0.1:{}", port), format!("http://localhost:{}", port)];
+    let mut host_ok = false;
+    for h in req.headers() {
+        if h.field.equiv("Host") {
+            host_ok = ok_hosts.iter().any(|x| x.eq_ignore_ascii_case(h.value.as_str().trim()));
+        }
+        if h.field.equiv("Origin") {
+            let v = h.value.as_str().trim();
+            if !ok_origins.iter().any(|x| x.eq_ignore_ascii_case(v)) {
+                return false;
+            }
+        }
+        if h.field.equiv("Sec-Fetch-Site") {
+            let v = h.value.as_str().trim();
+            if v == "cross-site" {
+                return false;
+            }
+        }
+    }
+    host_ok
+}
+
+fn security_headers() -> Vec<Header> {
+    let pairs: [(&str, &str); 9] = [
+        ("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"),
+        ("X-Frame-Options", "DENY"),
+        ("X-Content-Type-Options", "nosniff"),
+        ("Referrer-Policy", "no-referrer"),
+        ("Cross-Origin-Opener-Policy", "same-origin"),
+        ("Cross-Origin-Resource-Policy", "same-origin"),
+        ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
+        ("Cache-Control", "no-store"),
+        ("Pragma", "no-cache"),
+    ];
+    pairs
+        .iter()
+        .filter_map(|(k, v)| Header::from_bytes(k.as_bytes(), v.as_bytes()).ok())
+        .collect()
+}
+
+fn with_security_headers<R: Read>(mut resp: Response<R>) -> Response<R> {
+    for h in security_headers() {
+        resp.add_header(h);
+    }
+    resp
+}
+
+#[allow(dead_code)]
+fn unused_map() -> HashMap<String, String> {
+    HashMap::new()
+}
+
 fn verify_session_token(req: &Request, expected_token: &str) -> bool {
     for h in req.headers() {
         if h.field.equiv("X-Session-Token") {
@@ -150,6 +213,14 @@ fn handle_request(
 ) {
     let url = req.url().to_string();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
+
+    // ---- Local-origin guard: defeats DNS-rebinding and cross-site request forgery ----
+    if !origin_allowed(&req, port) {
+        let _ = req.respond(
+            with_security_headers(Response::from_string("403 Forbidden: untrusted origin").with_status_code(StatusCode(403))),
+        );
+        return;
+    }
 
     if req.method() == &Method::Options {
         let resp = Response::empty(200)
@@ -219,7 +290,17 @@ fn handle_request(
                     "locked": rate_locked,
                     "remaining_seconds": rate_secs
                 },
-                "session_token": sess.session_token
+                "session_token": sess.session_token,
+                "crypto_suite": sess.db.get_config_value("crypto_suite", "v3-legacy"),
+                "pqc_enabled": sess.db.get_config_value("pqc", "0") == "1",
+                "pqc_algorithm": sess.db.get_config_value("pqc_alg", ""),
+                "kdf": {
+                    "algorithm": "Argon2id",
+                    "memory_kib": sess.db.get_config_value("kdf_m_kib", "65536"),
+                    "iterations": sess.db.get_config_value("kdf_t", "4"),
+                    "parallelism": sess.db.get_config_value("kdf_p", "4")
+                },
+                "version": env!("CARGO_PKG_VERSION")
             });
             send_json(req, 200, &resp_json, port);
             return;
@@ -358,8 +439,9 @@ fn handle_request(
     // POST API ROUTES
     // ====================
     if req.method() == &Method::Post {
+        // Cap request bodies (64 MiB, enough for large imports) to prevent memory-exhaustion DoS.
         let mut body_str = String::new();
-        let _ = req.as_reader().read_to_string(&mut body_str);
+        let _ = req.as_reader().take(64 * 1024 * 1024).read_to_string(&mut body_str);
         let body: serde_json::Value = serde_json::from_str(&body_str).unwrap_or(json!({}));
 
         if path == "/api/auth/setup" {
@@ -400,22 +482,25 @@ fn handle_request(
                 }
             }
 
+            let pqc_on = body.get("pqc").and_then(|v| v.as_bool()).unwrap_or(false);
             match sess.db.setup_vault(
                 pwd,
                 hw,
                 keyfile_opt.as_deref(),
                 mfa,
                 mfa_sec,
+                pqc_on,
             ) {
-                Ok((key, rec_key)) => {
-                    sess.unlock(key);
+                Ok(res) => {
+                    sess.unlock(res.master_key);
                     let tok = sess.session_token.clone();
                     send_json(
                         req,
                         200,
                         &json!({
                             "success": true,
-                            "recovery_key": rec_key,
+                            "recovery_key": res.recovery_key,
+                            "pqc_keyfile": res.pqc_keyfile,
                             "session_token": tok
                         }),
                         port,
@@ -1021,7 +1106,16 @@ fn handle_request(
                             .as_str()
                             .map(|s| s.to_string())
                             .unwrap_or_else(|| v.to_string());
-                        sess.db.set_config_value(k, &val_str);
+                        let valid = match k.as_str() {
+                            "auto_lock_minutes" => val_str.parse::<u32>().map(|n| n <= 1440).unwrap_or(false),
+                            "clipboard_timeout_secs" => val_str.parse::<u32>().map(|n| (5..=300).contains(&n)).unwrap_or(false),
+                            "screen_protection" => val_str == "0" || val_str == "1",
+                            "theme" => val_str.len() <= 32 && val_str.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
+                            _ => false,
+                        };
+                        if valid {
+                            sess.db.set_config_value(k, &val_str);
+                        }
                     }
                 }
             }
@@ -1076,7 +1170,8 @@ fn handle_request(
                 .unwrap_or("auto");
             let pwd = body.get("password").and_then(|v| v.as_str());
 
-            match sess.db.import_vault(content, fmt, pwd) {
+            let kf = parse_keyfile_b64(&body);
+            match sess.db.import_vault(content, fmt, pwd, kf.as_deref()) {
                 Ok(count) => send_json(req, 200, &json!({"success": true, "count": count}), port),
                 Err(e) => send_json(req, 400, &json!({"error": e}), port),
             }
@@ -1144,9 +1239,8 @@ fn serve_static_file(req: Request, url_path: &str, dev_dir: Option<&Path>) {
         _ => (EMBED_INDEX_HTML, "text/html; charset=utf-8"),
     };
 
-    let resp = Response::from_data(bytes.to_vec())
-        .with_header(Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()).unwrap())
-        .with_header(Header::from_bytes(&b"Cache-Control"[..], &b"no-cache"[..]).unwrap());
+    let resp = with_security_headers(Response::from_data(bytes.to_vec()))
+        .with_header(Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()).unwrap());
     let _ = req.respond(resp);
 }
 
@@ -1166,9 +1260,8 @@ fn serve_disk_file(req: Request, path: &Path) {
     if let Ok(mut f) = File::open(path) {
         let mut buf = Vec::new();
         if f.read_to_end(&mut buf).is_ok() {
-            let resp = Response::from_data(buf)
-                .with_header(Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()).unwrap())
-                .with_header(Header::from_bytes(&b"Cache-Control"[..], &b"no-cache"[..]).unwrap());
+            let resp = with_security_headers(Response::from_data(buf))
+                .with_header(Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()).unwrap());
             let _ = req.respond(resp);
             return;
         }
@@ -1178,7 +1271,7 @@ fn serve_disk_file(req: Request, path: &Path) {
 
 fn send_json(req: Request, status: u16, val: &serde_json::Value, port: u16) {
     let json_bytes = serde_json::to_vec(val).unwrap_or_default();
-    let resp = Response::from_data(json_bytes)
+    let resp = with_security_headers(Response::from_data(json_bytes))
         .with_status_code(StatusCode(status))
         .with_header(
             Header::from_bytes(&b"Content-Type"[..], &b"application/json; charset=utf-8"[..])

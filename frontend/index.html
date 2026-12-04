@@ -130,6 +130,14 @@
 
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border-radius: var(--radius-md); border: 1px solid var(--border-subtle);">
           <div>
+            <div style="font-weight: 600; font-size: 12.5px;">Quantum Keyfile (ML-KEM-768 + X25519)</div>
+            <div style="font-size: 11px; color: var(--text-muted);">Hybrid post-quantum unlock factor. A .svkey file is downloaded once - keep it safe.</div>
+          </div>
+          <input type="checkbox" id="setup-pqc-toggle" style="width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer;">
+        </div>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border-radius: var(--radius-md); border: 1px solid var(--border-subtle);">
+          <div>
             <div style="font-weight: 600; font-size: 12.5px;">Enable 2FA Authenticator</div>
             <div style="font-size: 11px; color: var(--text-muted);">Require TOTP code from Google Authenticator / Authy</div>
           </div>
@@ -573,17 +581,22 @@
             <label class="field-label">Encrypted Backup Password (.svault)</label>
             <input type="password" id="import-bk-pwd" class="form-input-clean" placeholder="Password used when exporting .svault">
           </div>
+          <div id="import-bk-kf-row" class="hidden">
+            <label class="field-label">Quantum Keyfile (.svkey) - for PQC-sealed backups</label>
+            <input type="file" id="import-bk-kf" class="form-input-clean">
+          </div>
           <button id="btn-run-import" class="btn-primary-action" style="width: auto; align-self: flex-start;">Import Entries into Vault</button>
         </div>
 
         <div class="inspector-card">
           <div class="field-label">Export Vault</div>
           <div class="field-group">
-            <label class="field-label">Backup Password (Required for Encrypted .svault)</label>
+            <label class="field-label">Backup Password (min 10 chars, for Encrypted .svault)</label>
             <input type="password" id="export-bk-pwd" class="form-input-clean" placeholder="Enter strong password for .svault export...">
           </div>
           <div style="display: flex; gap: 10px; flex-wrap: wrap;">
             <button id="btn-export-svault" class="btn-primary-action" style="width: auto; padding: 8px 14px;">🔒 Export Encrypted .svault</button>
+            <button id="btn-export-pqc" class="btn-primary-action" style="width: auto; padding: 8px 14px;" title="Password-less backup sealed to your vault's ML-KEM-768 + X25519 public keys (requires a Quantum Keyfile vault)">&#9883; Export PQC-Sealed Backup</button>
             <button id="btn-export-csv" class="btn-sidebar-secondary" style="width: auto; padding: 8px 14px;">📄 Export KeePass CSV</button>
             <button id="btn-export-json" class="btn-sidebar-secondary" style="width: auto; padding: 8px 14px;">{ } Export Plain JSON</button>
           </div>
@@ -743,6 +756,13 @@
             <option value="deep_emerald">Deep Emerald</option>
             <option value="slate_minimal">Slate Minimal</option>
           </select>
+        </div>
+
+        <div class="inspector-card" id="security-panel" style="margin-bottom: 12px;">
+          <div class="field-label">Cryptographic Posture</div>
+          <div id="sec-suite" style="font-size: 12px;"></div>
+          <div id="sec-kdf" style="font-size: 12px;"></div>
+          <div id="sec-pqc" style="font-size: 12px;"></div>
         </div>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">

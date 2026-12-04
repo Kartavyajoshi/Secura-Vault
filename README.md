@@ -1,4 +1,4 @@
-# <img src="secura_logo.png" width="45" height="45" valign="middle"> SecuraVault 3.0 (Rust Fortress Edition)
+# <img src="secura_logo.png" width="45" height="45" valign="middle"> SecuraVault 4.0 (Post-Quantum Edition)
 
 [![Rust](https://img.shields.io/badge/Language-Rust%202021-orange.svg?style=flat-square&logo=rust)](https://www.rust-lang.org)
 [![Security](https://img.shields.io/badge/Encryption-Zero--Metadata%20AES--256--GCM-blue.svg?style=flat-square)](https://csrc.nist.gov/publications/detail/sp/800-38d/final)
@@ -6,7 +6,25 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20Native%20Win32-lightgrey.svg?style=flat-square&logo=windows)](https://github.com/Kartavyajoshi/Secura-Vault)
 [![Zero Knowledge](https://img.shields.io/badge/Architecture-100%25%20Offline%20Zero--Knowledge-red.svg?style=flat-square)](#cryptographic--security-architecture)
 
-**SecuraVault 3.0** is a standalone, single-binary **Rust** password & secrets fortress designed to surpass **KeePass / KeePassXC** in both security and modern desktop UX — combining a **3-Pane Obsidian Titanium UI** with **Zero-Metadata AES-256-GCM disk encryption**, **Argon2id**, **Keyfile 2FA (`.svkey`)**, and **Native Win32 OS Auto-Type & Background Clipboard Scrubbing**.
+**SecuraVault 4.0** is a standalone, single-binary **Rust** password & secrets fortress designed to surpass **KeePass / KeePassXC** in both security and modern desktop UX — combining a **3-Pane Obsidian Titanium UI** with **Zero-Metadata AES-256-GCM disk encryption**, **Argon2id**, **Keyfile 2FA (`.svkey`)**, and **Native Win32 OS Auto-Type & Background Clipboard Scrubbing**.
+
+---
+
+## 🧬 What's new in 4.0
+
+- **New v4 crypto suite** `v4-aes256gcm-argon2id-hkdf-mlkem768-x25519`: Argon2id (256 MiB, t=3, p=4, parameters stored in the header and clamped on read), length-prefixed KDF input, HKDF-SHA256 key separation, AAD-bound AES-256-GCM. No recovery-key hash is stored.
+- **Hybrid post-quantum unlock factor** (optional "Quantum Keyfile"): ML-KEM-768 (FIPS 203) + X25519, combined via HKDF over both secrets and the transcript. The private half lives only in a `.svkey` file you hold; the vault stores public keys and KEM ciphertexts only.
+- **PQC-sealed backups**: password-less backups encrypted to the vault's hybrid public keys; restore needs your Quantum Keyfile.
+- **Silent v3 → v4 upgrade** at login, rolling `.bak` backup, corrupt-file protection.
+- **Hardened local server**: Host/Origin checks, security headers, rotating session tokens, in-memory failure counter.
+- **Security panel** in Settings showing suite, KDF cost and PQC status; backup passwords now require 10+ characters.
+- **CI**: GitHub Actions builds, tests and publishes the Windows `.exe`.
+
+### Honest PQC note
+AES-256-GCM, Argon2id and HKDF-SHA256 are already considered quantum-resistant (Grover only halves symmetric strength). The post-quantum value here is the hybrid KEM factor (so recorded key-exchange material stays safe if either X25519 or ML-KEM falls) and the sealed backups. Not yet implemented: post-quantum signatures (ML-DSA) - on the roadmap. This project has not had an independent audit.
+
+### Build
+`cargo build --release` (needs the MSVC Build Tools on Windows), or use the **Build & Test (Windows)** workflow and download the artifact.
 
 ---
 
@@ -17,7 +35,7 @@
 | **User Interface** | Legacy Qt / WinForms UI | **3-Pane Obsidian Titanium Desktop UI** (Sidebar, List, Inspector) |
 | **Portable Single Binary** | Requires DLLs / Qt runtime | **100% Embedded Single `.exe`** (UI compiled inside binary via `include_bytes!`) |
 | **Disk Encryption** | `.kdbx` AES/ChaCha20 | **Zero-Metadata `.svault` v3**: titles, categories, custom fields, history & audit logs 100% encrypted |
-| **Key Derivation** | Password + Keyfile | **Triple-Factor KDF**: Master Password + Hardware UUID + `.svkey` Keyfile (Argon2id 64MB) |
+| **Key Derivation** | Password + Keyfile | **Triple-Factor KDF**: Master Password + Hardware UUID + `.svkey` Keyfile (Argon2id 256 MiB) |
 | **Recovery Without Data Loss** | No built-in recovery key | **24-Char Emergency Recovery Key** unwraps Vault Data Key without losing any passwords |
 | **Auto-Type** | Win32 keystroke typing | **Native Win32 `SendInput` Unicode Auto-Type** (`⚡ Auto-Type` button) |
 | **Clipboard Scrubber** | In-process timer | **OS-Level Background Scrubber** (`GetClipboardSequenceNumber` + `EmptyClipboard` even when minimized) |

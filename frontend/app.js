@@ -314,10 +314,19 @@
   // =========================================================================
   // 6. AUTH & STATUS LIFECYCLE
   // =========================================================================
+  function renderSecurityPanel(d) {
+    const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+    if (!d || !d.crypto_suite) return;
+    set('sec-suite', 'Suite: ' + d.crypto_suite);
+    if (d.kdf) set('sec-kdf', `KDF: ${d.kdf.algorithm} (${Math.round(d.kdf.memory_kib / 1024)} MiB, t=${d.kdf.iterations}, p=${d.kdf.parallelism})`);
+    set('sec-pqc', d.pqc_enabled ? 'Post-quantum: ENABLED (' + (d.pqc_algorithm || 'ML-KEM-768 + X25519') + ')' : 'Post-quantum: not enabled (AES-256 + Argon2id are already quantum-resistant; add a Quantum Keyfile for the hybrid KEM factor)');
+  }
+
   async function checkVaultStatus() {
     try {
       const data = await apiCall('/api/status');
       state.status = data;
+      renderSecurityPanel(data);
 
       const vaultName = data.vault_path || 'vault.db';
       document.getElementById('auth-vault-name').textContent = vaultName;
@@ -1468,7 +1477,9 @@
     // Import & Export
     document.getElementById('import-file-input')?.addEventListener('change', (e) => {
       const f = e.target.files?.[0];
-      document.getElementById('import-bk-pwd-row').classList.toggle('hidden', !(f && f.name.endsWith('.svault')));
+      const sealed = !!(f && f.name.endsWith('.svault'));
+      document.getElementById('import-bk-pwd-row').classList.toggle('hidden', !sealed);
+      document.getElementById('import-bk-kf-row').classList.toggle('hidden', !sealed);
     });
 
     document.getElementById('btn-run-import')?.addEventListener('click', async () => {
@@ -1481,10 +1492,12 @@
       try {
         const text = await file.text();
         const bkPwd = document.getElementById('import-bk-pwd').value;
+        const kfFile = document.getElementById('import-bk-kf')?.files?.[0];
         const res = await apiCall('/api/import', 'POST', {
           content: text,
           format: 'auto',
-          password: bkPwd || null
+          password: bkPwd || null,
+          keyfile_b64: kfFile ? await readFileAsBase64(kfFile) : ''
         });
         showToast(`Successfully imported ${res.count} entries!`, 'success');
         document.getElementById('modal-import-export').classList.remove('open');
@@ -1496,14 +1509,24 @@
 
     document.getElementById('btn-export-svault')?.addEventListener('click', async () => {
       const pwd = document.getElementById('export-bk-pwd').value;
-      if (pwd.length < 6) {
-        showToast('Please enter a backup password (min 6 chars) for encrypted .svault export', 'error');
+      if (pwd.length < 10) {
+        showToast('Please enter a backup password (min 10 chars) for encrypted .svault export', 'error');
         return;
       }
       try {
         const res = await apiCall('/api/export', 'POST', { format: 'svault', password: pwd });
         downloadTextFile(res.filename, res.data, 'application/json');
         showToast('Encrypted .svault backup exported!', 'success');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    });
+
+    document.getElementById('btn-export-pqc')?.addEventListener('click', async () => {
+      try {
+        const res = await apiCall('/api/export', 'POST', { format: 'pqc_sealed' });
+        downloadTextFile(res.filename, res.data, 'application/json');
+        showToast('PQC-sealed backup exported (needs your Quantum Keyfile to restore)', 'success');
       } catch (e) {
         showToast(e.message, 'error');
       }
@@ -1704,6 +1727,7 @@
       return;
     }
 
+    const usePqc = !!document.getElementById('setup-pqc-toggle')?.checked;
     const hw = document.getElementById('setup-hw-toggle').checked;
     const mfa = document.getElementById('setup-mfa-toggle').checked;
     const mfaSec = document.getElementById('setup-mfa-secret-display').textContent;
@@ -1720,6 +1744,7 @@
         master_password: pwd,
         hw_bound: hw,
         keyfile_b64: useKeyfile ? state.setupKeyfileB64 : '',
+        pqc: usePqc,
         mfa_enabled: mfa,
         mfa_secret: mfa ? mfaSec : '',
         test_code: mfa ? testCode : ''
@@ -1730,6 +1755,10 @@
       state.status.locked = false;
       state.status.keyfile_required = useKeyfile;
       state.setupKeyfileB64 = '';
+      if (res.pqc_keyfile) {
+        downloadTextFile('SecuraVault_Quantum.svkey', typeof res.pqc_keyfile === 'string' ? res.pqc_keyfile : JSON.stringify(res.pqc_keyfile, null, 2), 'application/json');
+        showToast('Quantum Keyfile downloaded - store it offline. It cannot be re-issued!', 'success');
+      }
 
       document.getElementById('rec-kit-value').textContent = res.recovery_key;
       document.getElementById('modal-recovery-kit').classList.add('open');

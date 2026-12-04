@@ -1,4 +1,6 @@
-use crate::crypto::SecurityCore;
+use crate::crypto::{KdfParams, SecurityCore};
+use crate::pqc;
+use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use rand::Rng;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -312,6 +314,28 @@ struct DbState {
     /// Present in memory ONLY while the vault is unlocked. Zeroized on lock!
     unlocked_payload: Option<VaultInnerPayload>,
     vault_key: Option<[u8; 32]>,
+    /// Hybrid PQC secret (only in RAM while unlocked, needed to re-wrap on password change).
+    pqc_secret: Option<[u8; 32]>,
+    /// In-memory failed-attempt log: deleting/rolling back the vault file cannot reset lockouts.
+    mem_fail: Vec<u64>,
+}
+
+/// Outcome of creating a vault.
+pub struct SetupResult {
+    pub master_key: [u8; 32],
+    pub recovery_key: String,
+    /// Present when the Quantum (ML-KEM-768 + X25519) keyfile was generated. Shown to the user ONCE.
+    pub pqc_keyfile: Option<String>,
+}
+
+pub const SUITE_V4: &str = "v4-aes256gcm-argon2id-hkdf-mlkem768-x25519";
+const AAD_WRAP_MASTER: &[u8] = b"securavault/v4/wrap-master";
+const AAD_WRAP_RECOVERY: &[u8] = b"securavault/v4/wrap-recovery";
+
+fn payload_aad(salt_hex: &str) -> Vec<u8> {
+    let mut a = b"securavault/v4/payload|".to_vec();
+    a.extend_from_slice(salt_hex.as_bytes());
+    a
 }
 
 pub struct VaultDatabase {
@@ -328,6 +352,8 @@ impl VaultDatabase {
                 container,
                 unlocked_payload: None,
                 vault_key: None,
+                pqc_secret: None,
+                mem_fail: Vec::new(),
             }),
         })
     }
@@ -352,6 +378,9 @@ impl VaultDatabase {
     fn wipe_unlocked_state(st: &mut DbState) {
         if let Some(mut vk) = st.vault_key.take() {
             vk.zeroize();
+        }
+        if let Some(mut q) = st.pqc_secret.take() {
+            q.zeroize();
         }
         if let Some(mut payload) = st.unlocked_payload.take() {
             payload.mfa_secret.zeroize();
@@ -382,16 +411,23 @@ impl VaultDatabase {
 
         let mut file = File::open(path).map_err(|e| e.to_string())?;
         let mut content = String::new();
-        if file.read_to_string(&mut content).is_ok() && !content.trim().is_empty() {
-            if let Ok(val) = serde_json::from_str::<Value>(&content) {
-                return Ok(VaultContainer::from_json(&val));
-            }
+        file.read_to_string(&mut content)
+            .map_err(|e| format!("Cannot read vault file: {}", e))?;
+        if content.trim().is_empty() {
+            return Ok(VaultContainer {
+                format: "securavault_v3".to_string(),
+                ..Default::default()
+            });
         }
-
-        Ok(VaultContainer {
-            format: "securavault_v3".to_string(),
-            ..Default::default()
-        })
+        // SECURITY: a corrupt/unparsable file must be an error. Previously it silently became an
+        // empty vault, and the next "setup" would overwrite (destroy) the user's real data.
+        let val = serde_json::from_str::<Value>(&content).map_err(|e| {
+            format!(
+                "Vault file '{}' is corrupted or not a SecuraVault file ({}). It was NOT modified; restore from '{}.bak' if present.",
+                path, e, path
+            )
+        })?;
+        Ok(VaultContainer::from_json(&val))
     }
 
     fn persist_container(path: &str, container: &VaultContainer) -> Result<(), String> {
@@ -409,18 +445,31 @@ impl VaultDatabase {
             file.write_all(json_str.as_bytes())
                 .map_err(|e| e.to_string())?;
             file.flush().map_err(|e| e.to_string())?;
+            file.sync_all().map_err(|e| e.to_string())?; // durable before replace
         }
 
-        let _ = fs::remove_file(path);
-        fs::rename(&temp_path, path).map_err(|e| e.to_string())?;
+        // Keep one rolling backup of the last good ciphertext container, then atomically replace.
+        if Path::new(path).exists() {
+            let _ = fs::copy(path, format!("{}.bak", path));
+        }
+        fs::rename(&temp_path, path).map_err(|e| {
+            let _ = fs::remove_file(&temp_path);
+            e.to_string()
+        })?;
         Ok(())
     }
 
     fn encrypt_and_persist_locked(path: &str, st: &mut DbState) -> Result<(), String> {
         if let (Some(vk), Some(payload)) = (&st.vault_key, &st.unlocked_payload) {
             let json_bytes = serde_json::to_vec(&payload.to_json()).map_err(|e| e.to_string())?;
-            let (nonce, ciphertext) = SecurityCore::encrypt_bytes(vk, &json_bytes)?;
-            st.container.format = "securavault_v3".to_string();
+            let is_v4 = st.container.config.get("crypto_suite").map(|s| s == SUITE_V4).unwrap_or(false);
+            let (nonce, ciphertext) = if is_v4 {
+                let aad = payload_aad(st.container.config.get("salt_hex").map(|s| s.as_str()).unwrap_or(""));
+                SecurityCore::encrypt_bytes_aad(vk, &json_bytes, &aad)?
+            } else {
+                SecurityCore::encrypt_bytes(vk, &json_bytes)?
+            };
+            st.container.format = if is_v4 { "securavault_v4" } else { "securavault_v3" }.to_string();
             st.container.encrypted_payload = Some(EncryptedBlob {
                 nonce_hex: hex::encode(nonce),
                 ciphertext_hex: hex::encode(ciphertext),
@@ -489,6 +538,66 @@ impl VaultDatabase {
         let _ = Self::encrypt_and_persist_locked(&path, &mut st);
     }
 
+    /// Builds all v4 master-key material and writes it into the container.
+    /// Shared by setup, credential rotation, recovery reset and legacy-vault upgrade.
+    fn install_master_v4(
+        st: &mut DbState,
+        vault_key: &[u8; 32],
+        password: &str,
+        hw_bound: bool,
+        keyfile_bytes: Option<&[u8]>,
+        pqc_secret: Option<&[u8; 32]>,
+    ) -> Result<[u8; 32], String> {
+        let mut salt = [0u8; 32];
+        rand::thread_rng().fill(&mut salt);
+        let params = KdfParams::V4;
+        let keys = SecurityCore::derive_master_keys_v4(password, &salt, hw_bound, keyfile_bytes, pqc_secret, params)?;
+        let (m_nonce, m_ct) = SecurityCore::encrypt_bytes_aad(&keys.wrap, vault_key, AAD_WRAP_MASTER)?;
+        let keyfile_required = pqc_secret.is_some() || keyfile_bytes.map(|b| !b.is_empty()).unwrap_or(false);
+
+        let c = &mut st.container.config;
+        c.insert("crypto_suite".into(), SUITE_V4.into());
+        c.insert("salt_hex".into(), hex::encode(salt));
+        c.insert("auth_verifier".into(), hex::encode(keys.verifier));
+        c.insert("kdf_m_kib".into(), params.m_kib.to_string());
+        c.insert("kdf_t".into(), params.t.to_string());
+        c.insert("kdf_p".into(), params.p.to_string());
+        c.insert("hw_bound".into(), if hw_bound { "1" } else { "0" }.into());
+        c.insert("keyfile_required".into(), if keyfile_required { "1" } else { "0" }.into());
+        st.container.wrapped_key_master = Some(EncryptedBlob {
+            nonce_hex: hex::encode(m_nonce),
+            ciphertext_hex: hex::encode(m_ct),
+        });
+        st.container.format = "securavault_v4".to_string();
+        Ok(keys.wrap)
+    }
+
+    /// Generates a fresh recovery key and wraps the vault key with it (v4 / HKDF + AAD).
+    fn install_recovery_v4(st: &mut DbState, vault_key: &[u8; 32]) -> Result<String, String> {
+        let recovery_key = SecurityCore::generate_recovery_key();
+        let mut rsalt = [0u8; 16];
+        rand::thread_rng().fill(&mut rsalt);
+        let mut wrap = SecurityCore::derive_recovery_wrap_key_v4(&recovery_key, &rsalt);
+        let (n, ct) = SecurityCore::encrypt_bytes_aad(&wrap, vault_key, AAD_WRAP_RECOVERY)?;
+        wrap.zeroize();
+        st.container.config.insert("recovery_suite".into(), "v4".into());
+        st.container.config.insert("recovery_salt_hex".into(), hex::encode(rsalt));
+        // v4 stores NO recovery-key hash (it would be an offline guessing oracle).
+        st.container.config.remove("recovery_key_hash");
+        st.container.wrapped_key_recovery = Some(EncryptedBlob {
+            nonce_hex: hex::encode(n),
+            ciphertext_hex: hex::encode(ct),
+        });
+        Ok(recovery_key)
+    }
+
+    fn blob_parts(b: &EncryptedBlob) -> Result<(Vec<u8>, Vec<u8>), String> {
+        Ok((
+            hex::decode(&b.nonce_hex).map_err(|e| e.to_string())?,
+            hex::decode(&b.ciphertext_hex).map_err(|e| e.to_string())?,
+        ))
+    }
+
     pub fn setup_vault(
         &self,
         master_password: &str,
@@ -496,81 +605,61 @@ impl VaultDatabase {
         keyfile_bytes: Option<&[u8]>,
         mfa_enabled: bool,
         mfa_secret: &str,
-    ) -> Result<([u8; 32], String), String> {
-        let mut salt = [0u8; 16];
-        rand::thread_rng().fill(&mut salt);
+        pqc: bool,
+    ) -> Result<SetupResult, String> {
+        let path = self.get_path();
+        let mut st = self.state.lock().unwrap();
+        if st.container.config.contains_key("auth_verifier") {
+            return Err("Vault already initialized".to_string());
+        }
 
-        let keyfile_required = keyfile_bytes.map(|b| !b.is_empty()).unwrap_or(false);
-        let mut master_key =
-            SecurityCore::derive_master_key_v3(master_password, &salt, hw_bound, keyfile_bytes)?;
-        let verifier = SecurityCore::hash_password_for_verification(&master_key, &salt);
-
-        // Generate independent random 256-bit Vault Data Key (just like KeePass master/data key split!)
         let mut vault_key = [0u8; 32];
         rand::thread_rng().fill(&mut vault_key);
 
-        let recovery_key = SecurityCore::generate_recovery_key();
-        let rec_hash = SecurityCore::hash_recovery_key(&recovery_key);
-        let mut rec_wrap_key = SecurityCore::derive_recovery_wrap_key(&recovery_key);
+        // Optional hybrid post-quantum factor (ML-KEM-768 + X25519)
+        let mut pqc_keyfile: Option<String> = None;
+        let mut pqc_secret: Option<[u8; 32]> = None;
+        st.container.config.clear();
+        if pqc {
+            let (kf_json, public) = pqc::generate_keypair()?;
+            let enc = pqc::encapsulate(&public, b"unlock")?;
+            let c = &mut st.container.config;
+            c.insert("pqc".into(), "1".into());
+            c.insert("pqc_alg".into(), pqc::ALG_NAME.into());
+            c.insert("pqc_ek_b64".into(), B64.encode(&public.mlkem_ek));
+            c.insert("pqc_x25519_pk_hex".into(), hex::encode(public.x25519_pk));
+            c.insert("pqc_ct_b64".into(), B64.encode(&enc.mlkem_ct));
+            c.insert("pqc_eph_hex".into(), hex::encode(enc.x25519_eph_pk));
+            pqc_secret = Some(enc.secret);
+            pqc_keyfile = Some(kf_json);
+        } else {
+            st.container.config.insert("pqc".into(), "0".into());
+        }
 
-        let (m_nonce, m_ct) = SecurityCore::encrypt_bytes(&master_key, &vault_key)?;
-        let (r_nonce, r_ct) = SecurityCore::encrypt_bytes(&rec_wrap_key, &vault_key)?;
-        rec_wrap_key.zeroize();
+        // A PQC keyfile supersedes a classic keyfile (it is itself the keyfile factor).
+        let classic_kf = if pqc { None } else { keyfile_bytes };
+        let master_key = Self::install_master_v4(
+            &mut st,
+            &vault_key,
+            master_password,
+            hw_bound,
+            classic_kf,
+            pqc_secret.as_ref(),
+        )?;
+        let recovery_key = Self::install_recovery_v4(&mut st, &vault_key)?;
 
         let now = now_secs();
-        let path = self.get_path();
-
-        let mut st = self.state.lock().unwrap();
-        st.container.format = "securavault_v3".to_string();
-        st.container.config.clear();
-        st.container
-            .config
-            .insert("salt_hex".to_string(), hex::encode(salt));
-        st.container
-            .config
-            .insert("auth_verifier".to_string(), verifier);
-        st.container.config.insert(
-            "hw_bound".to_string(),
-            if hw_bound { "1" } else { "0" }.to_string(),
-        );
-        st.container.config.insert(
-            "keyfile_required".to_string(),
-            if keyfile_required { "1" } else { "0" }.to_string(),
-        );
-        st.container.config.insert(
-            "mfa_enabled".to_string(),
-            if mfa_enabled { "1" } else { "0" }.to_string(),
-        );
-        st.container
-            .config
-            .insert("recovery_key_hash".to_string(), rec_hash);
-        st.container
-            .config
-            .insert("created_at".to_string(), now.to_string());
-        st.container
-            .config
-            .insert("theme".to_string(), "obsidian".to_string());
-        st.container
-            .config
-            .insert("auto_lock_minutes".to_string(), "10".to_string());
-        st.container
-            .config
-            .insert("clipboard_timeout_secs".to_string(), "30".to_string());
-        st.container
-            .config
-            .insert("screen_protection".to_string(), "1".to_string());
-
-        st.container.wrapped_key_master = Some(EncryptedBlob {
-            nonce_hex: hex::encode(m_nonce),
-            ciphertext_hex: hex::encode(m_ct),
-        });
-        st.container.wrapped_key_recovery = Some(EncryptedBlob {
-            nonce_hex: hex::encode(r_nonce),
-            ciphertext_hex: hex::encode(r_ct),
-        });
+        let c = &mut st.container.config;
+        c.insert("mfa_enabled".into(), if mfa_enabled { "1" } else { "0" }.into());
+        c.insert("created_at".into(), now.to_string());
+        c.insert("theme".into(), "obsidian".into());
+        c.insert("auto_lock_minutes".into(), "5".into());
+        c.insert("clipboard_timeout_secs".into(), "20".into());
+        c.insert("screen_protection".into(), "1".into());
         st.container.attempts.clear();
 
         st.vault_key = Some(vault_key);
+        st.pqc_secret = pqc_secret;
         st.unlocked_payload = Some(VaultInnerPayload {
             mfa_secret: SecurityCore::extract_totp_secret(mfa_secret),
             items: Vec::new(),
@@ -578,18 +667,21 @@ impl VaultDatabase {
             next_item_id: 1,
             next_log_id: 1,
         });
+        vault_key.zeroize();
 
         Self::push_log_locked(
             &mut st,
             "VAULT_SETUP",
-            "SecuraVault v3 initialized (Zero-Metadata AES-256-GCM + Argon2id)",
+            if pqc {
+                "SecuraVault v4 initialized (AES-256-GCM + Argon2id-256MiB + hybrid ML-KEM-768/X25519)"
+            } else {
+                "SecuraVault v4 initialized (AES-256-GCM + Argon2id-256MiB + HKDF)"
+            },
             "SUCCESS",
         )?;
         Self::encrypt_and_persist_locked(&path, &mut st)?;
 
-        let ret_key = master_key;
-        master_key.zeroize();
-        Ok((ret_key, recovery_key))
+        Ok(SetupResult { master_key, recovery_key, pqc_keyfile })
     }
 
     pub fn check_rate_limit(&self) -> (bool, u64) {
@@ -597,19 +689,21 @@ impl VaultDatabase {
         let cutoff = now.saturating_sub(LOCKOUT_DURATION_SECS);
 
         let st = self.state.lock().unwrap();
-        let failed_in_window: Vec<&LoginAttempt> = st
+        // Union of persisted and in-memory failures (memory copy survives file deletion/rollback).
+        let mut fails: Vec<u64> = st
             .container
             .attempts
             .iter()
             .filter(|a| !a.success && a.timestamp > cutoff)
+            .map(|a| a.timestamp)
             .collect();
+        let mem: Vec<u64> = st.mem_fail.iter().cloned().filter(|t| *t > cutoff).collect();
+        if mem.len() > fails.len() {
+            fails = mem;
+        }
 
-        if failed_in_window.len() >= MAX_FAILED_ATTEMPTS {
-            let last_fail = failed_in_window
-                .iter()
-                .map(|a| a.timestamp)
-                .max()
-                .unwrap_or(now);
+        if fails.len() >= MAX_FAILED_ATTEMPTS {
+            let last_fail = fails.iter().cloned().max().unwrap_or(now);
             let elapsed = now.saturating_sub(last_fail);
             let remaining = LOCKOUT_DURATION_SECS.saturating_sub(elapsed);
             return (true, remaining);
@@ -617,7 +711,20 @@ impl VaultDatabase {
         (false, 0)
     }
 
-    /// Verifies password (+ optional keyfile) and unwraps the inner Vault Payload into RAM.
+    fn note_failure(&self, st: &mut DbState, path: &str) {
+        let now = now_secs();
+        st.mem_fail.push(now);
+        let cutoff = now.saturating_sub(LOCKOUT_DURATION_SECS);
+        st.mem_fail.retain(|t| *t > cutoff);
+        st.container.attempts.push(LoginAttempt { timestamp: now, success: false });
+        if st.container.attempts.len() > 200 {
+            let drop = st.container.attempts.len() - 200;
+            st.container.attempts.drain(0..drop);
+        }
+        let _ = Self::persist_container(path, &st.container);
+    }
+
+    /// Verifies password (+ optional keyfile / PQC keyfile) and unwraps the inner Vault Payload into RAM.
     /// Does NOT finalize session unlock if 2FA is enabled—caller checks `get_mfa_secret_if_pending`.
     pub fn authenticate_and_decrypt(
         &self,
@@ -632,65 +739,78 @@ impl VaultDatabase {
             ));
         }
 
-        let (salt_hex, expected_verifier, hw_bound, keyfile_required, mfa_enabled) = {
-            let st = self.state.lock().unwrap();
-            (
-                st.container.config.get("salt_hex").cloned().unwrap_or_default(),
-                st.container
-                    .config
-                    .get("auth_verifier")
-                    .cloned()
-                    .unwrap_or_default(),
-                st.container.config.get("hw_bound").map(|s| s == "1").unwrap_or(false),
-                st.container
-                    .config
-                    .get("keyfile_required")
-                    .map(|s| s == "1")
-                    .unwrap_or(false),
-                st.container
-                    .config
-                    .get("mfa_enabled")
-                    .map(|s| s == "1")
-                    .unwrap_or(false),
-            )
-        };
+        let cfg = { self.state.lock().unwrap().container.config.clone() };
+        let salt_hex = cfg.get("salt_hex").cloned().unwrap_or_default();
+        let expected_verifier = cfg.get("auth_verifier").cloned().unwrap_or_default();
+        let hw_bound = cfg.get("hw_bound").map(|s| s == "1").unwrap_or(false);
+        let keyfile_required = cfg.get("keyfile_required").map(|s| s == "1").unwrap_or(false);
+        let mfa_enabled = cfg.get("mfa_enabled").map(|s| s == "1").unwrap_or(false);
+        let is_v4 = cfg.get("crypto_suite").map(|s| s == SUITE_V4).unwrap_or(false);
+        let pqc_on = cfg.get("pqc").map(|s| s == "1").unwrap_or(false);
 
         if salt_hex.is_empty() || expected_verifier.is_empty() {
             return Err("Vault is not initialized.".to_string());
         }
-
         if keyfile_required && keyfile_bytes.map(|b| b.is_empty()).unwrap_or(true) {
             return Err("This vault requires your Keyfile (.svkey) to unlock.".to_string());
         }
 
         let salt = hex::decode(&salt_hex).map_err(|e| e.to_string())?;
-        let master_key =
-            SecurityCore::derive_master_key_v3(password, &salt, hw_bound, keyfile_bytes)?;
-        let calc_verifier = SecurityCore::hash_password_for_verification(&master_key, &salt);
-
-        let now = now_secs();
         let path = self.get_path();
+        let wrong = "Incorrect master password or keyfile.".to_string();
 
-        if !SecurityCore::constant_time_eq(&calc_verifier, &expected_verifier) {
-            let mut st = self.state.lock().unwrap();
-            st.container.attempts.push(LoginAttempt {
-                timestamp: now,
-                success: false,
-            });
-            let _ = Self::persist_container(&path, &st.container);
-            return Err("Incorrect master password or keyfile.".to_string());
+        // ---- derive master key material -------------------------------------------------
+        let mut pqc_secret: Option<[u8; 32]> = None;
+        if is_v4 && pqc_on {
+            let ct = B64.decode(cfg.get("pqc_ct_b64").cloned().unwrap_or_default()).map_err(|e| e.to_string())?;
+            let eph = hex::decode(cfg.get("pqc_eph_hex").cloned().unwrap_or_default()).map_err(|e| e.to_string())?;
+            match pqc::decapsulate(keyfile_bytes.unwrap_or(&[]), &ct, &eph, b"unlock") {
+                Ok(s) => pqc_secret = Some(s),
+                Err(_) => {
+                    // A wrong/foreign keyfile counts as a failed attempt.
+                    let mut st = self.state.lock().unwrap();
+                    self.note_failure(&mut st, &path);
+                    return Err(wrong);
+                }
+            }
         }
 
-        // Unwrap Vault Key and decrypt inner payload
+        let (master_wrap, verifier_ok): ([u8; 32], bool) = if is_v4 {
+            let params = KdfParams::from_config(
+                cfg.get("kdf_m_kib").map(|s| s.as_str()),
+                cfg.get("kdf_t").map(|s| s.as_str()),
+                cfg.get("kdf_p").map(|s| s.as_str()),
+            );
+            let classic = if pqc_on { None } else { keyfile_bytes };
+            let keys = SecurityCore::derive_master_keys_v4(password, &salt, hw_bound, classic, pqc_secret.as_ref(), params)?;
+            let ok = SecurityCore::constant_time_eq(&hex::encode(keys.verifier), &expected_verifier);
+            (keys.wrap, ok)
+        } else {
+            let mk = SecurityCore::derive_master_key_v3(password, &salt, hw_bound, keyfile_bytes)?;
+            let calc = SecurityCore::hash_password_for_verification(&mk, &salt);
+            (mk, SecurityCore::constant_time_eq(&calc, &expected_verifier))
+        };
+
+        let now = now_secs();
+        if !verifier_ok {
+            let mut st = self.state.lock().unwrap();
+            self.note_failure(&mut st, &path);
+            return Err(wrong);
+        }
+
+        // ---- unwrap vault key + decrypt payload -----------------------------------------
         let mut st = self.state.lock().unwrap();
         let wrapped = st
             .container
             .wrapped_key_master
-            .as_ref()
+            .clone()
             .ok_or_else(|| "Corrupted vault: missing wrapped key".to_string())?;
-        let w_nonce = hex::decode(&wrapped.nonce_hex).map_err(|e| e.to_string())?;
-        let w_ct = hex::decode(&wrapped.ciphertext_hex).map_err(|e| e.to_string())?;
-        let vk_vec = SecurityCore::decrypt_bytes(&master_key, &w_nonce, &w_ct)?;
+        let (w_nonce, w_ct) = Self::blob_parts(&wrapped)?;
+        let vk_vec = if is_v4 {
+            SecurityCore::decrypt_bytes_aad(&master_wrap, &w_nonce, &w_ct, AAD_WRAP_MASTER)?
+        } else {
+            SecurityCore::decrypt_bytes(&master_wrap, &w_nonce, &w_ct)?
+        };
         if vk_vec.len() != 32 {
             return Err("Invalid vault key length".to_string());
         }
@@ -700,23 +820,41 @@ impl VaultDatabase {
         let enc_payload = st
             .container
             .encrypted_payload
-            .as_ref()
+            .clone()
             .ok_or_else(|| "Corrupted vault: missing encrypted payload".to_string())?;
-        let p_nonce = hex::decode(&enc_payload.nonce_hex).map_err(|e| e.to_string())?;
-        let p_ct = hex::decode(&enc_payload.ciphertext_hex).map_err(|e| e.to_string())?;
-        let plain_bytes = SecurityCore::decrypt_bytes(&vault_key, &p_nonce, &p_ct)?;
-        let payload_val: Value =
-            serde_json::from_slice(&plain_bytes).map_err(|e| e.to_string())?;
+        let (p_nonce, p_ct) = Self::blob_parts(&enc_payload)?;
+        let plain_bytes = if is_v4 {
+            SecurityCore::decrypt_bytes_aad(&vault_key, &p_nonce, &p_ct, &payload_aad(&salt_hex))?
+        } else {
+            SecurityCore::decrypt_bytes(&vault_key, &p_nonce, &p_ct)?
+        };
+        let payload_val: Value = serde_json::from_slice(&plain_bytes).map_err(|e| e.to_string())?;
         let payload = VaultInnerPayload::from_json(&payload_val);
-
         let mfa_secret = payload.mfa_secret.clone();
 
-        st.container.attempts.push(LoginAttempt {
-            timestamp: now,
-            success: true,
-        });
+        st.container.attempts.push(LoginAttempt { timestamp: now, success: true });
+        st.mem_fail.clear();
         st.vault_key = Some(vault_key);
+        st.pqc_secret = pqc_secret;
         st.unlocked_payload = Some(payload);
+
+        // Transparent upgrade: v3 vault -> v4 (stronger KDF, HKDF split, AAD). We hold every input
+        // right now (password, keyfile, hw binding) so no user action is needed.
+        let mut master_ret = master_wrap;
+        if !is_v4 {
+            let classic = keyfile_bytes;
+            if let Ok(newk) = Self::install_master_v4(&mut st, &vault_key, password, hw_bound, classic, None) {
+                st.container.config.insert("pqc".into(), "0".into());
+                master_ret = newk;
+                let _ = Self::push_log_locked(
+                    &mut st,
+                    "VAULT_UPGRADED",
+                    "Vault upgraded v3 -> v4 (Argon2id 256 MiB, HKDF key split, AAD-bound AES-256-GCM)",
+                    "SUCCESS",
+                );
+                let _ = Self::encrypt_and_persist_locked(&path, &mut st);
+            }
+        }
 
         if !mfa_enabled || mfa_secret.is_empty() {
             Self::push_log_locked(
@@ -728,7 +866,7 @@ impl VaultDatabase {
             Self::encrypt_and_persist_locked(&path, &mut st)?;
         }
 
-        Ok((master_key, mfa_enabled && !mfa_secret.is_empty(), mfa_secret))
+        Ok((master_ret, mfa_enabled && !mfa_secret.is_empty(), mfa_secret))
     }
 
     /// Called after 2FA verification succeeds, or wipes memory if aborted.
@@ -744,6 +882,8 @@ impl VaultDatabase {
             );
             let _ = Self::encrypt_and_persist_locked(&path, &mut st);
         } else {
+            // Wrong TOTP counts toward the lockout so 2FA cannot be brute-forced.
+            self.note_failure(&mut st, &path);
             Self::wipe_unlocked_state(&mut st);
         }
     }
@@ -756,50 +896,24 @@ impl VaultDatabase {
     ) -> Result<[u8; 32], String> {
         let path = self.get_path();
         let mut st = self.state.lock().unwrap();
-        let vault_key = st
+        let mut vault_key = st
             .vault_key
             .ok_or_else(|| "Vault must be unlocked to change credentials".to_string())?;
 
-        let mut salt = [0u8; 16];
-        rand::thread_rng().fill(&mut salt);
-
-        let keyfile_required = new_keyfile_bytes.map(|b| !b.is_empty()).unwrap_or(false);
-        let new_master_key = SecurityCore::derive_master_key_v3(
-            new_password,
-            &salt,
-            hw_bound,
-            new_keyfile_bytes,
-        )?;
-        let verifier = SecurityCore::hash_password_for_verification(&new_master_key, &salt);
-        let (m_nonce, m_ct) = SecurityCore::encrypt_bytes(&new_master_key, &vault_key)?;
-
-        st.container
-            .config
-            .insert("salt_hex".to_string(), hex::encode(salt));
-        st.container
-            .config
-            .insert("auth_verifier".to_string(), verifier);
-        st.container.config.insert(
-            "hw_bound".to_string(),
-            if hw_bound { "1" } else { "0" }.to_string(),
-        );
-        st.container.config.insert(
-            "keyfile_required".to_string(),
-            if keyfile_required { "1" } else { "0" }.to_string(),
-        );
-        st.container.wrapped_key_master = Some(EncryptedBlob {
-            nonce_hex: hex::encode(m_nonce),
-            ciphertext_hex: hex::encode(m_ct),
-        });
+        // PQC vaults keep their hybrid factor (secret is held in RAM while unlocked).
+        let pqc_secret = st.pqc_secret;
+        let classic = if pqc_secret.is_some() { None } else { new_keyfile_bytes };
+        let new_master = Self::install_master_v4(&mut st, &vault_key, new_password, hw_bound, classic, pqc_secret.as_ref())?;
+        vault_key.zeroize();
 
         Self::push_log_locked(
             &mut st,
             "CREDENTIALS_ROTATED",
-            "Master password / keyfile binding rotated cleanly",
+            "Master password / keyfile binding rotated (fresh salt, v4 KDF)",
             "SUCCESS",
         )?;
         Self::encrypt_and_persist_locked(&path, &mut st)?;
-        Ok(new_master_key)
+        Ok(new_master)
     }
 
     pub fn reset_master_password_with_recovery(
@@ -807,35 +921,48 @@ impl VaultDatabase {
         recovery_key: &str,
         new_password: &str,
     ) -> Result<String, String> {
+        let (locked, remaining) = self.check_rate_limit();
+        if locked {
+            return Err(format!("Too many failed attempts. Retry in {}s.", remaining));
+        }
         let path = self.get_path();
         let mut st = self.state.lock().unwrap();
 
-        let stored_hash = st
-            .container
-            .config
-            .get("recovery_key_hash")
-            .cloned()
-            .unwrap_or_default();
-        if stored_hash.is_empty() {
-            return Err("Recovery key not configured.".to_string());
-        }
-
-        if !SecurityCore::constant_time_eq(&SecurityCore::hash_recovery_key(recovery_key), &stored_hash) {
-            return Err("Invalid emergency recovery key.".to_string());
-        }
-
-        // Unwrap Vault Data Key using Recovery Wrap Key -> preserves ALL items!
         let wrapped_rec = st
             .container
             .wrapped_key_recovery
-            .as_ref()
-            .ok_or_else(|| "Missing wrapped recovery key".to_string())?;
-        let r_nonce = hex::decode(&wrapped_rec.nonce_hex).map_err(|e| e.to_string())?;
-        let r_ct = hex::decode(&wrapped_rec.ciphertext_hex).map_err(|e| e.to_string())?;
-        let mut old_rec_wrap = SecurityCore::derive_recovery_wrap_key(recovery_key);
-        let vk_vec = SecurityCore::decrypt_bytes(&old_rec_wrap, &r_nonce, &r_ct)?;
-        old_rec_wrap.zeroize();
+            .clone()
+            .ok_or_else(|| "Recovery key not configured.".to_string())?;
+        let (r_nonce, r_ct) = Self::blob_parts(&wrapped_rec)?;
+        let rec_v4 = st.container.config.get("recovery_suite").map(|s| s == "v4").unwrap_or(false);
 
+        let unwrap_res: Result<Vec<u8>, String> = if rec_v4 {
+            let rsalt = hex::decode(st.container.config.get("recovery_salt_hex").cloned().unwrap_or_default())
+                .map_err(|e| e.to_string())?;
+            let mut w = SecurityCore::derive_recovery_wrap_key_v4(recovery_key, &rsalt);
+            let r = SecurityCore::decrypt_bytes_aad(&w, &r_nonce, &r_ct, AAD_WRAP_RECOVERY);
+            w.zeroize();
+            r
+        } else {
+            let stored_hash = st.container.config.get("recovery_key_hash").cloned().unwrap_or_default();
+            if stored_hash.is_empty()
+                || !SecurityCore::constant_time_eq(&SecurityCore::hash_recovery_key(recovery_key), &stored_hash)
+            {
+                Err("bad".to_string())
+            } else {
+                let mut w = SecurityCore::derive_recovery_wrap_key(recovery_key);
+                let r = SecurityCore::decrypt_bytes(&w, &r_nonce, &r_ct);
+                w.zeroize();
+                r
+            }
+        };
+        let vk_vec = match unwrap_res {
+            Ok(v) if v.len() == 32 => v,
+            _ => {
+                self.note_failure(&mut st, &path);
+                return Err("Invalid emergency recovery key.".to_string());
+            }
+        };
         let mut vault_key = [0u8; 32];
         vault_key.copy_from_slice(&vk_vec);
 
@@ -843,69 +970,42 @@ impl VaultDatabase {
         let enc_payload = st
             .container
             .encrypted_payload
-            .as_ref()
+            .clone()
             .ok_or_else(|| "Missing encrypted payload".to_string())?;
-        let p_nonce = hex::decode(&enc_payload.nonce_hex).map_err(|e| e.to_string())?;
-        let p_ct = hex::decode(&enc_payload.ciphertext_hex).map_err(|e| e.to_string())?;
-        let plain = SecurityCore::decrypt_bytes(&vault_key, &p_nonce, &p_ct)?;
-        let payload_val: Value =
-            serde_json::from_slice(&plain).map_err(|e| e.to_string())?;
+        let (p_nonce, p_ct) = Self::blob_parts(&enc_payload)?;
+        let is_v4 = st.container.config.get("crypto_suite").map(|s| s == SUITE_V4).unwrap_or(false);
+        let salt_hex = st.container.config.get("salt_hex").cloned().unwrap_or_default();
+        let plain = if is_v4 {
+            SecurityCore::decrypt_bytes_aad(&vault_key, &p_nonce, &p_ct, &payload_aad(&salt_hex))?
+        } else {
+            SecurityCore::decrypt_bytes(&vault_key, &p_nonce, &p_ct)?
+        };
+        let payload_val: Value = serde_json::from_slice(&plain).map_err(|e| e.to_string())?;
         let payload = VaultInnerPayload::from_json(&payload_val);
 
-        // Re-wrap with new password (clears keyfile lock if user lost it too)
-        let mut salt = [0u8; 16];
-        rand::thread_rng().fill(&mut salt);
-        let hw_bound = st
-            .container
-            .config
-            .get("hw_bound")
-            .map(|s| s == "1")
-            .unwrap_or(false);
-        let mut new_master_key =
-            SecurityCore::derive_master_key_v3(new_password, &salt, hw_bound, None)?;
-        let new_verifier = SecurityCore::hash_password_for_verification(&new_master_key, &salt);
-        let (m_nonce, m_ct) = SecurityCore::encrypt_bytes(&new_master_key, &vault_key)?;
-        new_master_key.zeroize();
-
-        // Issue fresh recovery key
-        let new_recovery = SecurityCore::generate_recovery_key();
-        let new_rec_hash = SecurityCore::hash_recovery_key(&new_recovery);
-        let mut new_rec_wrap = SecurityCore::derive_recovery_wrap_key(&new_recovery);
-        let (nr_nonce, nr_ct) = SecurityCore::encrypt_bytes(&new_rec_wrap, &vault_key)?;
-        new_rec_wrap.zeroize();
-
-        st.container
-            .config
-            .insert("salt_hex".to_string(), hex::encode(salt));
-        st.container
-            .config
-            .insert("auth_verifier".to_string(), new_verifier);
-        st.container
-            .config
-            .insert("keyfile_required".to_string(), "0".to_string());
-        st.container
-            .config
-            .insert("recovery_key_hash".to_string(), new_rec_hash);
-        st.container.wrapped_key_master = Some(EncryptedBlob {
-            nonce_hex: hex::encode(m_nonce),
-            ciphertext_hex: hex::encode(m_ct),
-        });
-        st.container.wrapped_key_recovery = Some(EncryptedBlob {
-            nonce_hex: hex::encode(nr_nonce),
-            ciphertext_hex: hex::encode(nr_ct),
-        });
+        // Re-wrap under the new password. The recovery key is a break-glass for ALL factors:
+        // classic/PQC keyfile requirements are dropped (documented behavior), hardware binding stays.
+        let hw_bound = st.container.config.get("hw_bound").map(|s| s == "1").unwrap_or(false);
+        for k in ["pqc_ek_b64", "pqc_x25519_pk_hex", "pqc_ct_b64", "pqc_eph_hex", "pqc_alg"] {
+            st.container.config.remove(k);
+        }
+        st.container.config.insert("pqc".into(), "0".into());
+        let mut new_master = Self::install_master_v4(&mut st, &vault_key, new_password, hw_bound, None, None)?;
+        new_master.zeroize();
+        let new_recovery = Self::install_recovery_v4(&mut st, &vault_key)?;
         st.container.attempts.clear();
+        st.mem_fail.clear();
 
         st.vault_key = Some(vault_key);
         st.unlocked_payload = Some(payload);
+        vault_key.zeroize();
         Self::push_log_locked(
             &mut st,
             "RECOVERY_SUCCESS",
-            "Master password reset via Emergency Recovery Key (all vault entries preserved)",
-            "SUCCESS",
+            "Master password reset via Emergency Recovery Key (keyfile factors cleared, entries preserved)",
+            "WARNING",
         )?;
         Self::encrypt_and_persist_locked(&path, &mut st)?;
-        // Re-lock until user logs in with new password
         Self::wipe_unlocked_state(&mut st);
 
         Ok(new_recovery)
@@ -1351,23 +1451,75 @@ impl VaultDatabase {
         let now = now_secs();
         let path = self.get_path();
 
+        if format == "pqc_sealed" {
+            // Sealed to the vault's PUBLIC hybrid key: no password needed to create, only the
+            // Quantum Keyfile can open it. Safe against harvest-now-decrypt-later.
+            let cfg = { self.state.lock().unwrap().container.config.clone() };
+            if cfg.get("pqc").map(|s| s != "1").unwrap_or(true) {
+                return Err("This vault was not created with the Quantum (PQC) keyfile.".to_string());
+            }
+            let public = pqc::PqcPublic {
+                mlkem_ek: B64.decode(cfg.get("pqc_ek_b64").cloned().unwrap_or_default()).map_err(|e| e.to_string())?,
+                x25519_pk: {
+                    let v = hex::decode(cfg.get("pqc_x25519_pk_hex").cloned().unwrap_or_default()).map_err(|e| e.to_string())?;
+                    let mut a = [0u8; 32];
+                    if v.len() != 32 { return Err("bad stored public key".into()); }
+                    a.copy_from_slice(&v);
+                    a
+                },
+            };
+            let enc = pqc::encapsulate(&public, b"backup")?;
+            let items_json: Vec<Value> = items.iter().map(|i| i.to_json()).collect();
+            let raw = serde_json::to_vec(&serde_json::json!({
+                "version": "4.0-rust", "exported_at": now, "items": items_json
+            })).map_err(|e| e.to_string())?;
+            let mut key = enc.secret;
+            let (nonce, ct) = SecurityCore::encrypt_bytes_aad(&key, &raw, b"securavault/v4/sealed-backup")?;
+            key.zeroize();
+            let container = serde_json::json!({
+                "format": "securavault_pqc_sealed_backup_v4",
+                "algorithm": pqc::ALG_NAME,
+                "mlkem_ct_b64": B64.encode(&enc.mlkem_ct),
+                "x25519_eph_hex": hex::encode(enc.x25519_eph_pk),
+                "nonce_hex": hex::encode(nonce),
+                "ciphertext_hex": hex::encode(ct)
+            });
+            let filename = format!("secura_pqc_sealed_backup_{}.svault", now);
+            {
+                let mut st = self.state.lock().unwrap();
+                let _ = Self::push_log_locked(
+                    &mut st, "VAULT_EXPORTED",
+                    &format!("Exported {} items (PQC-sealed ML-KEM-768+X25519 backup)", items.len()),
+                    "SUCCESS",
+                );
+                let _ = Self::encrypt_and_persist_locked(&path, &mut st);
+            }
+            return Ok((serde_json::to_string_pretty(&container).unwrap(), filename));
+        }
+
         if format == "encrypted_json" || format == "svault" {
             let pwd = backup_password.ok_or("Backup password required for encrypted export.")?;
-            let mut salt = [0u8; 16];
+            if pwd.chars().count() < 10 {
+                return Err("Backup password must be at least 10 characters.".to_string());
+            }
+            let mut salt = [0u8; 32];
             rand::thread_rng().fill(&mut salt);
-            let mut bk_key = SecurityCore::derive_master_key_v3(pwd, &salt, false, None)?;
+            let params = KdfParams::V4;
+            let keys = SecurityCore::derive_master_keys_v4(pwd, &salt, false, None, None, params)?;
             let items_json: Vec<Value> = items.iter().map(|i| i.to_json()).collect();
             let raw_json = serde_json::to_string_pretty(&serde_json::json!({
-                "version": "3.0-rust",
+                "version": "4.0-rust",
                 "exported_at": now,
                 "items": items_json
             }))
             .map_err(|e| e.to_string())?;
 
-            let (nonce, ciphertext) = SecurityCore::encrypt_data(&bk_key, &raw_json)?;
-            bk_key.zeroize();
+            let (nonce, ciphertext) =
+                SecurityCore::encrypt_bytes_aad(&keys.wrap, raw_json.as_bytes(), b"securavault/v4/password-backup")?;
             let container = serde_json::json!({
-                "format": "securavault_encrypted_backup_v3",
+                "format": "securavault_encrypted_backup_v4",
+                "kdf": "argon2id+hkdf-sha256",
+                "kdf_m_kib": params.m_kib, "kdf_t": params.t, "kdf_p": params.p,
                 "salt_hex": hex::encode(salt),
                 "nonce_hex": hex::encode(nonce),
                 "ciphertext_hex": hex::encode(ciphertext)
@@ -1449,6 +1601,7 @@ impl VaultDatabase {
         content: &str,
         file_type: &str,
         backup_password: Option<&str>,
+        keyfile_bytes: Option<&[u8]>,
     ) -> Result<usize, String> {
         let mut count = 0;
         let trimmed = content.trim();
@@ -1541,7 +1694,37 @@ impl VaultDatabase {
                 serde_json::from_str(trimmed).map_err(|e| format!("Invalid JSON: {}", e))?;
 
             // Support Encrypted SecuraVault Backup
-            let actual_json = if parsed.get("format").and_then(|v| v.as_str())
+            let fmt_name = parsed.get("format").and_then(|v| v.as_str()).unwrap_or("");
+            let actual_json = if fmt_name == "securavault_pqc_sealed_backup_v4" {
+                let kf = keyfile_bytes
+                    .filter(|b| !b.is_empty())
+                    .ok_or("This backup is PQC-sealed. Select your Quantum Keyfile (.svkey) to open it.")?;
+                let g = |k: &str| parsed.get(k).and_then(|v| v.as_str()).ok_or(format!("Missing {}", k));
+                let ct = B64.decode(g("mlkem_ct_b64")?).map_err(|e| e.to_string())?;
+                let eph = hex::decode(g("x25519_eph_hex")?).map_err(|e| e.to_string())?;
+                let nonce = hex::decode(g("nonce_hex")?).map_err(|e| e.to_string())?;
+                let body = hex::decode(g("ciphertext_hex")?).map_err(|e| e.to_string())?;
+                let mut key = pqc::decapsulate(kf, &ct, &eph, b"backup")?;
+                let plain = SecurityCore::decrypt_bytes_aad(&key, &nonce, &body, b"securavault/v4/sealed-backup")?;
+                key.zeroize();
+                serde_json::from_slice::<serde_json::Value>(&plain).map_err(|e| e.to_string())?
+            } else if fmt_name == "securavault_encrypted_backup_v4" {
+                let pwd = backup_password
+                    .filter(|s| !s.is_empty())
+                    .ok_or("This backup is encrypted. Please enter the backup password.")?;
+                let g = |k: &str| parsed.get(k).and_then(|v| v.as_str()).ok_or(format!("Missing {}", k));
+                let salt = hex::decode(g("salt_hex")?).map_err(|e| e.to_string())?;
+                let nonce = hex::decode(g("nonce_hex")?).map_err(|e| e.to_string())?;
+                let body = hex::decode(g("ciphertext_hex")?).map_err(|e| e.to_string())?;
+                let params = KdfParams::from_config(
+                    parsed.get("kdf_m_kib").map(|v| v.to_string()).as_deref(),
+                    parsed.get("kdf_t").map(|v| v.to_string()).as_deref(),
+                    parsed.get("kdf_p").map(|v| v.to_string()).as_deref(),
+                );
+                let keys = SecurityCore::derive_master_keys_v4(pwd, &salt, false, None, None, params)?;
+                let plain = SecurityCore::decrypt_bytes_aad(&keys.wrap, &nonce, &body, b"securavault/v4/password-backup")?;
+                serde_json::from_slice::<serde_json::Value>(&plain).map_err(|e| e.to_string())?
+            } else if parsed.get("format").and_then(|v| v.as_str())
                 == Some("securavault_encrypted_backup_v3")
                 || parsed.get("format").and_then(|v| v.as_str())
                     == Some("securavault_encrypted_backup_v2")
@@ -1843,9 +2026,10 @@ mod tests {
         assert!(!db.is_initialized());
 
         let keyfile = b"usb-drive-keyfile-material-123";
-        let (_mkey, rec_key) = db
-            .setup_vault("MasterP@ssw0rd2026!", false, Some(keyfile), false, "")
+        let setup = db
+            .setup_vault("MasterP@ssw0rd2026!", false, Some(keyfile), false, "", false)
             .expect("Setup failed");
+        let rec_key = setup.recovery_key.clone();
         assert!(db.is_initialized());
 
         // Verify disk file leaks ZERO item titles
@@ -1916,7 +2100,7 @@ mod tests {
             <String><Key>PIN</Key><Value Protected="True">4488</Value></String>
           </Entry>
         </Group></Root></KeePassFile>"#;
-        let imported = db.import_vault(kp_xml, "auto", None).unwrap();
+        let imported = db.import_vault(kp_xml, "auto", None, None).unwrap();
         assert_eq!(imported, 1);
 
         // Emergency Recovery resets password while preserving ALL items!

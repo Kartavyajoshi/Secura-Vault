@@ -1,5 +1,6 @@
 mod crypto;
 mod db;
+mod pqc;
 mod server;
 mod win_native;
 
@@ -71,9 +72,9 @@ fn main() {
     };
 
     println!("=================================================================");
-    println!("   🛡️  SECURAVAULT 3.0 (RUST FORTRESS — KEEPASS KILLER EDITION)");
+    println!("   🛡️  SECURAVAULT 4.0 (RUST FORTRESS — POST-QUANTUM EDITION)");
     println!("=================================================================");
-    println!("   [+] Encryption: Zero-Metadata AES-256-GCM + Argon2id + Keyfile");
+    println!("   [+] Encryption: AES-256-GCM + Argon2id(256MiB) + HKDF + ML-KEM-768/X25519 hybrid");
     println!("   [+] Active Vault File: {}", vault_path);
     println!(
         "   [+] Frontend Assets: {}",
