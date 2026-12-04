@@ -1,3 +1,5 @@
+#![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
+
 mod crypto;
 mod db;
 mod pqc;
@@ -93,11 +95,14 @@ fn main() {
             println!("=================================================================");
 
             if open_browser {
-                println!("   [*] Launching SecuraVault Desktop Window...");
+                #[cfg(target_os = "windows")]
+                {
+                    if native_window(&app_url).is_ok() {
+                        return; // window closed -> process exits, RAM wiped
+                    }
+                }
                 launch_app_window(&app_url);
             }
-
-            println!("\n   [i] Press Ctrl+C to safely lock, wipe RAM, and shut down.\n");
 
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));
@@ -133,4 +138,33 @@ fn launch_app_window(url: &str) {
         }
     }
     let _ = open::that(url);
+}
+
+#[cfg(target_os = "windows")]
+fn native_window(url: &str) -> Result<(), String> {
+    use tao::dpi::LogicalSize;
+    use tao::event::{Event, WindowEvent};
+    use tao::event_loop::{ControlFlow, EventLoop};
+    use tao::window::WindowBuilder;
+    use wry::WebViewBuilder;
+
+    let event_loop = EventLoop::new();
+    let window = WindowBuilder::new()
+        .with_title("SecuraVault 4.0 - Post-Quantum Edition")
+        .with_inner_size(LogicalSize::new(1280.0, 820.0))
+        .with_min_inner_size(LogicalSize::new(900.0, 600.0))
+        .build(&event_loop)
+        .map_err(|e| e.to_string())?;
+    let _webview = WebViewBuilder::new()
+        .with_url(url)
+        .with_devtools(false)
+        .build(&window)
+        .map_err(|e| e.to_string())?;
+
+    event_loop.run(move |event, _, control_flow| {
+        *control_flow = ControlFlow::Wait;
+        if let Event::WindowEvent { event: WindowEvent::CloseRequested, .. } = event {
+            *control_flow = ControlFlow::Exit;
+        }
+    });
 }
