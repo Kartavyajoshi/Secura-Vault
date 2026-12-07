@@ -17,7 +17,7 @@ import secrets
 import mimetypes
 from urllib.parse import urlparse, parse_qs, unquote
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Tuple
 
 from backend.security_core import SecurityCore
 from backend.database import VaultDatabase, DB_PATH
@@ -543,7 +543,7 @@ class VaultRequestHandler(BaseHTTPRequestHandler):
             self.send_error(500, f"Error reading file: {e}")
 
 
-def run_server(host: str = "127.0.0.1", port: int = 5000, frontend_dir: str = "frontend") -> Tuple[ThreadingHTTPServer, VaultSession]:
+def run_server(host: str = "127.0.0.1", port: int = 5000, frontend_dir: str = "frontend") -> Tuple[ThreadingHTTPServer, VaultSession, int]:
     """Starts the ThreadingHTTPServer on 127.0.0.1."""
     db = VaultDatabase(DB_PATH)
     session = VaultSession(db)
