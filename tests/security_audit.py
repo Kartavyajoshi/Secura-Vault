@@ -310,8 +310,14 @@ def test_static_security_invariants():
 
 
 if __name__ == "__main__":
-    test_crypto_security()
-    test_zero_knowledge_db_and_lockout()
-    test_live_http_api_security()
-    test_static_security_invariants()
-    print("\nALL SECURITY AUDIT TESTS PASSED SUCCESSFULLY.")
+    import traceback
+    try:
+        test_crypto_security()
+        test_zero_knowledge_db_and_lockout()
+        test_live_http_api_security()
+        test_static_security_invariants()
+        print("\nALL SECURITY AUDIT TESTS PASSED SUCCESSFULLY.")
+    except Exception as exc:
+        tb = traceback.format_exc().replace("\n", " | ")
+        print(f"::error::{type(exc).__name__}: {exc} :: {tb}")
+        raise
