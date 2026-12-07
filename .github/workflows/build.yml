@@ -10,25 +10,19 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    name: Test & Build Windows EXE
-    runs-on: windows-latest
+  audit:
+    name: Frontend & Security Audit
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '20'
 
@@ -40,6 +34,18 @@ jobs:
 
       - name: Security Audit Suite
         run: python -u tests/security_audit.py
+
+  build:
+    name: Test & Build Windows EXE
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
 
       - name: Rust Unit & Integration Tests
         run: cargo test --release --locked
@@ -69,12 +75,14 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: build
+    needs: [audit, build]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download Built Assets
         uses: actions/download-artifact@v4
         with:
@@ -82,33 +90,34 @@ jobs:
           path: dist
 
       - name: Attach SecuraVault.exe to GitHub Release
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $sha = (Get-Content dist/SecuraVault.exe.sha256 -Raw).Trim()
-          $isTag = "${{ github.ref }}".StartsWith("refs/tags/")
-          $tag = if ($isTag) { "${{ github.ref_name }}" } else { "latest" }
-          $shortSha = "${{ github.sha }}".Substring(0, 7)
-          $title = if ($isTag) { "SecuraVault ${{ github.ref_name }}" } else { "SecuraVault 4.0 — Windows x64 Latest ($shortSha)" }
-          $notes = @(
-            "Automated Windows x64 Release build from commit ``${{ github.sha }}``.",
-            "",
-            "### Downloads",
-            "- **SecuraVault.exe** — Standalone single-binary Windows desktop vault (embedded WebView2 UI)",
-            "- **SecuraVault-windows-x64.zip** — Portable bundle with executable, checksum, README, and LICENSE",
-            "- **SecuraVault.exe.sha256** — Verification checksum: ``$sha``",
-            "",
-            "Verified by Rust tests (``cargo test --release --locked``) and ``tests/security_audit.py``."
-          ) -join "`n"
+          set -euo pipefail
+          SHA=$(tr -d '\r\n' < dist/SecuraVault.exe.sha256)
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+            TITLE="SecuraVault ${{ github.ref_name }}"
+          else
+            TAG="latest"
+            SHORT_SHA="${GITHUB_SHA::7}"
+            TITLE="SecuraVault 4.0 — Windows x64 Latest ($SHORT_SHA)"
+          fi
 
-          gh release view $tag 2>$null | Out-Null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag dist/SecuraVault.exe dist/SecuraVault.exe.sha256 dist/SecuraVault-windows-x64.zip --clobber
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            gh release edit $tag --title $title --notes $notes --latest
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          } else {
-            gh release create $tag dist/SecuraVault.exe dist/SecuraVault.exe.sha256 dist/SecuraVault-windows-x64.zip --title $title --notes $notes --latest
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          cat > release_notes.md <<EOF
+          Automated Windows x64 Release build from commit \`${GITHUB_SHA}\`.
+
+          ### Downloads
+          - **SecuraVault.exe** — Standalone single-binary Windows desktop vault (embedded WebView2 UI)
+          - **SecuraVault-windows-x64.zip** — Portable bundle with executable, checksum, README, and LICENSE
+          - **SecuraVault.exe.sha256** — Verification checksum: \`${SHA}\`
+
+          Verified by \`cargo test --release --locked\` and \`tests/security_audit.py\`.
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/SecuraVault.exe dist/SecuraVault.exe.sha256 dist/SecuraVault-windows-x64.zip --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file release_notes.md --latest
+          else
+            gh release create "$TAG" dist/SecuraVault.exe dist/SecuraVault.exe.sha256 dist/SecuraVault-windows-x64.zip --target "${GITHUB_SHA}" --title "$TITLE" --notes-file release_notes.md --latest
+          fi
