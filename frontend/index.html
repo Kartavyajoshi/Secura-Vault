@@ -21,13 +21,20 @@
         <p>Zero-Metadata AES-256-GCM + Argon2id Fortress</p>
       </div>
 
-      <div id="auth-vault-pill" class="vault-switcher-pill" title="Click to switch or create vault file">
-        <span>🗄️ Vault: <strong id="auth-vault-name">vault.db</strong></span>
-        <span style="color: var(--accent-light); font-weight: 600;">Switch ▾</span>
+      <div id="auth-vault-pill" class="vault-switcher-pill" role="button" tabindex="0" title="Click to switch or create vault file">
+        <span style="display: inline-flex; align-items: center; gap: 6px;">
+          <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+          Vault: <strong id="auth-vault-name">vault.db</strong>
+        </span>
+        <span style="color: var(--accent-light); font-weight: 600; display: inline-flex; align-items: center; gap: 3px;">
+          Switch
+          <svg class="sv-icon sv-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
       </div>
 
-      <div id="lockout-banner" class="hidden" style="background: rgba(244, 63, 94, 0.15); border: 1px solid var(--danger); border-radius: var(--radius-md); padding: 12px; font-size: 12px; color: var(--danger); text-align: left;">
-        <strong>⚠️ Rate-Limit Enforced:</strong> Too many failed attempts. Locked for <span id="lockout-seconds">30</span>s.
+      <div id="lockout-banner" class="hidden" role="alert" style="background: rgba(244, 63, 94, 0.15); border: 1px solid var(--danger); border-radius: var(--radius-md); padding: 12px; font-size: 12px; color: var(--danger); text-align: left; display: flex; align-items: center; gap: 8px;">
+        <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        <span><strong>Rate-Limit Enforced:</strong> Too many failed attempts. Locked for <span id="lockout-seconds">30</span>s.</span>
       </div>
 
       <form id="form-login" class="auth-form">
@@ -35,7 +42,9 @@
           <label class="input-label" for="login-pwd">Master Password</label>
           <div class="input-field-wrapper">
             <input type="password" id="login-pwd" class="auth-input" placeholder="Enter master password..." autocomplete="current-password" autofocus>
-            <button type="button" class="auth-input-btn" id="btn-toggle-login-eye">👁️</button>
+            <button type="button" class="auth-input-btn" id="btn-toggle-login-eye" aria-label="Toggle master password visibility">
+              <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
           </div>
         </div>
 
@@ -60,9 +69,15 @@
       </form>
 
       <div class="auth-footer-links">
-        <span id="btn-show-recovery" class="auth-link">Emergency Recovery</span>
-        <span id="btn-toggle-login-keyfile" class="auth-link">🔑 Use Keyfile</span>
-        <span style="color: var(--success); font-weight: 600; font-size: 11px;">🔒 Rust Native</span>
+        <span id="btn-show-recovery" class="auth-link" role="button" tabindex="0">Emergency Recovery</span>
+        <span id="btn-toggle-login-keyfile" class="auth-link" role="button" tabindex="0" style="display: inline-flex; align-items: center; gap: 5px;">
+          <svg class="sv-icon sv-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
+          Use Keyfile
+        </span>
+        <span style="color: var(--success); font-weight: 600; font-size: 11px; display: inline-flex; align-items: center; gap: 4px;">
+          <svg class="sv-icon sv-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Rust Native
+        </span>
       </div>
     </div>
 
@@ -72,7 +87,7 @@
         <img src="secura_logo.png" alt="Secura" class="auth-brand-logo">
         <div class="auth-heading">
           <h1>Initialize <span style="color: var(--accent-light);" id="setup-vault-label">vault.db</span></h1>
-          <p>Zero-Metadata Vault: titles, credentials & logs are 100% encrypted on disk</p>
+          <p>Zero-Metadata Vault: titles, credentials &amp; logs are 100% encrypted on disk</p>
         </div>
       </div>
 
@@ -81,7 +96,9 @@
           <label class="input-label" for="setup-pwd">Create Master Password</label>
           <div class="input-field-wrapper">
             <input type="password" id="setup-pwd" class="auth-input" placeholder="Minimum 8+ characters..." autocomplete="new-password">
-            <button type="button" class="auth-input-btn" id="btn-toggle-setup-eye">👁️</button>
+            <button type="button" class="auth-input-btn" id="btn-toggle-setup-eye" aria-label="Toggle setup password visibility">
+              <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
           </div>
           <div style="margin-top: 6px; height: 4px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden;">
             <div id="setup-strength-meter" style="width: 0%; height: 100%; transition: all 0.2s; background: var(--danger);"></div>
@@ -118,7 +135,10 @@
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
             <span id="setup-keyfile-status" style="font-size: 11.5px; color: var(--text-main);">Generate a new .svkey or pick any file:</span>
             <div style="display: flex; gap: 6px;">
-              <button type="button" id="btn-gen-download-keyfile" class="btn-primary-action" style="width: auto; padding: 5px 10px; font-size: 11px;">⚡ Generate .svkey</button>
+              <button type="button" id="btn-gen-download-keyfile" class="btn-primary-action" style="width: auto; padding: 5px 10px; font-size: 11px;">
+                <svg class="sv-icon sv-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                Generate .svkey
+              </button>
               <label for="setup-keyfile-input" class="btn-sidebar-secondary" style="width: auto; padding: 5px 10px; font-size: 11px; cursor: pointer;">Browse</label>
               <input type="file" id="setup-keyfile-input" class="hidden">
             </div>
@@ -152,7 +172,7 @@
       </form>
 
       <div style="text-align: center; margin-top: 4px;">
-        <span id="btn-setup-switch-vault" class="auth-link">Switch / Open Existing Vault File</span>
+        <span id="btn-setup-switch-vault" class="auth-link" role="button" tabindex="0">Switch / Open Existing Vault File</span>
       </div>
     </div>
 
@@ -178,7 +198,7 @@
       </form>
 
       <div style="text-align: center; margin-top: 8px;">
-        <span id="btn-cancel-recovery" class="auth-link">Back to Login</span>
+        <span id="btn-cancel-recovery" class="auth-link" role="button" tabindex="0">Back to Login</span>
       </div>
     </div>
   </div>
@@ -197,18 +217,21 @@
           </div>
           <div class="brand-text">
             <span>SecuraVault</span>
-            <span class="badge-version">RUST</span>
+            <span class="badge-version">RUST 4.0</span>
           </div>
         </div>
       </div>
 
-      <div id="sidebar-vault-pill" class="vault-switcher-pill" title="Switch or create .svault file">
-        <span>🗄️ <strong id="sidebar-vault-name">vault.db</strong></span>
+      <div id="sidebar-vault-pill" class="vault-switcher-pill" role="button" tabindex="0" title="Switch or create .svault file">
+        <span style="display: inline-flex; align-items: center; gap: 6px; min-width: 0;">
+          <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+          <strong id="sidebar-vault-name" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">vault.db</strong>
+        </span>
         <span style="opacity: 0.7;">Switch</span>
       </div>
 
       <button id="btn-sidebar-new" class="btn-primary-action">
-        <span>＋</span>
+        <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
         <span>New Item</span>
       </button>
 
@@ -216,23 +239,23 @@
         <!-- Vault Section -->
         <div class="sidebar-section">
           <div class="sidebar-section-title">Vault</div>
-          <div class="nav-item active" data-category="all">
+          <div class="nav-item active" data-category="all" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">🔑</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg></span>
               <span>All Items</span>
             </div>
             <span class="nav-count" id="count-all">0</span>
           </div>
-          <div class="nav-item" data-category="favorites">
+          <div class="nav-item" data-category="favorites" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">⭐</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
               <span>Favorites</span>
             </div>
             <span class="nav-count" id="count-fav">0</span>
           </div>
-          <div class="nav-item" data-category="trash">
+          <div class="nav-item" data-category="trash" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">🗑️</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg></span>
               <span>Recycle Bin</span>
             </div>
             <span class="nav-count" id="count-trash">0</span>
@@ -242,37 +265,37 @@
         <!-- Categories Section -->
         <div class="sidebar-section">
           <div class="sidebar-section-title">Categories</div>
-          <div class="nav-item" data-category="login">
+          <div class="nav-item" data-category="login" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">🌐</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>
               <span>Logins</span>
             </div>
             <span class="nav-count" id="count-login">0</span>
           </div>
-          <div class="nav-item" data-category="card">
+          <div class="nav-item" data-category="card" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">💳</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg></span>
               <span>Payment Cards</span>
             </div>
             <span class="nav-count" id="count-card">0</span>
           </div>
-          <div class="nav-item" data-category="note">
+          <div class="nav-item" data-category="note" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">📝</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></span>
               <span>Secure Notes</span>
             </div>
             <span class="nav-count" id="count-note">0</span>
           </div>
-          <div class="nav-item" data-category="server">
+          <div class="nav-item" data-category="server" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">🖥️</span>
-              <span>Servers & SSH</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg></span>
+              <span>Servers &amp; SSH</span>
             </div>
             <span class="nav-count" id="count-server">0</span>
           </div>
-          <div class="nav-item" data-category="identity">
+          <div class="nav-item" data-category="identity" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">🪪</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
               <span>Identities</span>
             </div>
             <span class="nav-count" id="count-identity">0</span>
@@ -281,35 +304,35 @@
 
         <!-- Security & Tools Section -->
         <div class="sidebar-section">
-          <div class="sidebar-section-title">Security & Migration</div>
-          <div class="nav-item" id="nav-watchtower">
+          <div class="sidebar-section-title">Security &amp; Migration</div>
+          <div class="nav-item" id="nav-watchtower" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">🛡️</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>
               <span>Watchtower</span>
             </div>
             <span class="nav-count" id="badge-health" style="background: rgba(16, 185, 129, 0.2); color: var(--success); font-weight: 700;">100%</span>
           </div>
-          <div class="nav-item" id="nav-generator">
+          <div class="nav-item" id="nav-generator" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">🎲</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" x2="21" y1="20" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" x2="21" y1="15" y2="21"/><line x1="4" x2="9" y1="4" y2="9"/></svg></span>
               <span>Generator</span>
             </div>
           </div>
-          <div class="nav-item" id="nav-import-export">
+          <div class="nav-item" id="nav-import-export" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">📥</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg></span>
               <span>KeePass Import</span>
             </div>
           </div>
-          <div class="nav-item" id="nav-logs">
+          <div class="nav-item" id="nav-logs" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">📜</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="8" x2="16" y1="13" y2="13"/><line x1="8" x2="16" y1="17" y2="17"/></svg></span>
               <span>Audit Log</span>
             </div>
           </div>
-          <div class="nav-item" id="nav-settings">
+          <div class="nav-item" id="nav-settings" role="button" tabindex="0">
             <div class="nav-item-left">
-              <span class="nav-icon">⚙️</span>
+              <span class="nav-icon"><svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg></span>
               <span>Settings</span>
             </div>
           </div>
@@ -318,11 +341,11 @@
 
       <div class="sidebar-footer">
         <div class="hw-pill" id="sidebar-security-pill">
-          <span>🔒</span>
+          <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           <span>Zero-Metadata AES-256</span>
         </div>
         <button id="btn-sidebar-lock" class="btn-sidebar-secondary">
-          <span>Lock & Wipe RAM</span>
+          <span>Lock &amp; Wipe RAM</span>
           <span style="font-family: var(--font-mono); font-size: 11px; opacity: 0.7;">Ctrl+L</span>
         </button>
       </div>
@@ -332,8 +355,10 @@
     <section class="item-list-pane">
       <div class="list-header">
         <div class="search-box">
-          <span class="search-icon">🔍</span>
-          <input type="text" id="search-input" class="search-input" placeholder="Search vault...">
+          <span class="search-icon">
+            <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </span>
+          <input type="text" id="search-input" class="search-input" placeholder="Search vault..." aria-label="Search vault entries">
           <span class="search-shortcut">/</span>
         </div>
         <div class="list-subheader">
@@ -343,7 +368,7 @@
           </div>
           <div style="display: flex; align-items: center; gap: 6px;">
             <button id="btn-empty-trash" class="hidden" style="background: rgba(244,63,94,0.15); border: 1px solid var(--danger); color: var(--danger); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px; cursor: pointer;">Empty Trash</button>
-            <select id="sort-select" class="list-sort-select">
+            <select id="sort-select" class="list-sort-select" aria-label="Sort items">
               <option value="title">Sort: Title</option>
               <option value="recent">Sort: Modified</option>
               <option value="category">Sort: Category</option>
@@ -361,24 +386,26 @@
     <main id="inspector-pane" class="inspector-pane">
       <!-- Empty Inspector State -->
       <div id="inspector-empty-state" class="inspector-empty">
-        <div class="empty-graphic">🛡️</div>
+        <div class="empty-graphic">
+          <svg class="sv-icon sv-icon-xl" style="color: var(--accent-light);" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
         <h2>Zero-Knowledge Rust Vault</h2>
         <p>Select an entry to decrypt, Auto-Type directly into Windows apps, copy 2FA tokens, or migrate from KeePass.</p>
         <div class="empty-quick-actions">
           <button class="quick-action-btn" id="qa-add-login">
-            <span>🌐</span>
+            <span><svg class="sv-icon sv-icon-lg" style="color: var(--accent-light);" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>
             <span>Add Login Account</span>
           </button>
           <button class="quick-action-btn" id="qa-import-keepass">
-            <span>📥</span>
+            <span><svg class="sv-icon sv-icon-lg" style="color: var(--success);" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg></span>
             <span>Import from KeePass</span>
           </button>
           <button class="quick-action-btn" id="qa-open-gen">
-            <span>🎲</span>
+            <span><svg class="sv-icon sv-icon-lg" style="color: var(--info);" viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" x2="21" y1="20" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" x2="21" y1="15" y2="21"/><line x1="4" x2="9" y1="4" y2="9"/></svg></span>
             <span>Generate Password</span>
           </button>
           <button class="quick-action-btn" id="qa-open-audit">
-            <span>🛡️</span>
+            <span><svg class="sv-icon sv-icon-lg" style="color: var(--warning);" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>
             <span>Run Health Audit</span>
           </button>
         </div>
@@ -388,7 +415,9 @@
       <div id="inspector-details" class="hidden" style="display: flex; flex-direction: column; width: 100%;">
         <div class="inspector-header">
           <div class="inspector-title-area">
-            <div id="item-detail-avatar" class="inspector-avatar-large">🌐</div>
+            <div id="item-detail-avatar" class="inspector-avatar-large">
+              <svg class="sv-icon sv-icon-lg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+            </div>
             <div class="inspector-meta">
               <div id="item-detail-title" class="inspector-title">GitHub Account</div>
               <div class="inspector-tags-row">
@@ -400,17 +429,24 @@
             </div>
           </div>
           <div class="inspector-action-bar">
-            <button id="btn-autotype-item" class="btn-autotype hidden" title="Switch to previous window & type Username + Tab + Password + Enter (Win32 SendInput)">
-              <span>⚡</span>
+            <button id="btn-autotype-item" class="btn-autotype hidden" title="Switch to previous window &amp; type Username + Tab + Password + Enter (Win32 SendInput)">
+              <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
               <span>Auto-Type</span>
             </button>
-            <button id="btn-restore-item" class="btn-edit-item hidden" style="background: var(--success);">♻️ Restore</button>
-            <button id="btn-toggle-favorite" class="btn-icon-action" title="Star Favorite">⭐</button>
+            <button id="btn-restore-item" class="btn-edit-item hidden" style="background: var(--success);">
+              <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Restore</span>
+            </button>
+            <button id="btn-toggle-favorite" class="btn-icon-action" title="Star Favorite" aria-label="Toggle Favorite">
+              <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </button>
             <button id="btn-edit-current-item" class="btn-edit-item">
-              <span>✏️</span>
+              <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
               <span>Edit</span>
             </button>
-            <button id="btn-delete-current-item" class="btn-icon-action danger" title="Move to Recycle Bin">🗑️</button>
+            <button id="btn-delete-current-item" class="btn-icon-action danger" title="Move to Recycle Bin" aria-label="Delete item">
+              <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+            </button>
           </div>
         </div>
 
@@ -422,7 +458,9 @@
               <div class="field-value-row">
                 <span id="val-username" class="field-value-text">user@example.com</span>
                 <div class="field-actions">
-                  <button class="btn-field-action" id="btn-copy-user" title="Copy Username (OS Scrubber)">📋</button>
+                  <button class="btn-field-action" id="btn-copy-user" title="Copy Username (OS Scrubber)" aria-label="Copy Username">
+                    <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  </button>
                 </div>
               </div>
             </div>
@@ -432,8 +470,12 @@
               <div class="field-value-row">
                 <span id="val-password" class="field-value-text">••••••••••••••••</span>
                 <div class="field-actions">
-                  <button class="btn-field-action" id="btn-reveal-pwd" title="Show / Hide">👁️</button>
-                  <button class="btn-field-action" id="btn-copy-pwd" title="Copy Password (Auto-clears in OS)">📋</button>
+                  <button class="btn-field-action" id="btn-reveal-pwd" title="Show / Hide" aria-label="Toggle Password Visibility">
+                    <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                  <button class="btn-field-action" id="btn-copy-pwd" title="Copy Password (Auto-clears in OS)" aria-label="Copy Password">
+                    <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  </button>
                 </div>
               </div>
               <div class="pwd-meta-row">
@@ -450,11 +492,13 @@
                   <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">RFC 6238 Time-based Token</div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 12px;">
-                  <svg class="totp-timer-ring" viewBox="0 0 36 36">
+                  <svg class="totp-timer-ring" viewBox="0 0 36 36" aria-hidden="true">
                     <circle class="totp-circle-bg" stroke-width="3" fill="none" r="16" cx="18" cy="18"/>
                     <circle id="totp-ring-svg" class="totp-circle-fill" stroke-width="3" stroke-dasharray="100, 100" stroke-dashoffset="0" stroke-linecap="round" fill="none" r="16" cx="18" cy="18"/>
                   </svg>
-                  <button class="btn-field-action" id="btn-copy-totp" title="Copy 2FA Code" style="width: 32px; height: 32px;">📋</button>
+                  <button class="btn-field-action" id="btn-copy-totp" title="Copy 2FA Code" aria-label="Copy 2FA Code" style="width: 32px; height: 32px;">
+                    <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  </button>
                 </div>
               </div>
             </div>
@@ -464,8 +508,12 @@
               <div class="field-value-row">
                 <span id="val-url" class="field-value-text" style="color: var(--accent-light);">https://github.com/login</span>
                 <div class="field-actions">
-                  <a id="link-launch-url" href="#" target="_blank" class="btn-field-action" title="Open Website" style="text-decoration: none;">↗️</a>
-                  <button class="btn-field-action" id="btn-copy-url" title="Copy URL">📋</button>
+                  <a id="link-launch-url" href="#" target="_blank" rel="noopener noreferrer" class="btn-field-action" title="Open Website" aria-label="Open Website" style="text-decoration: none;">
+                    <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>
+                  </a>
+                  <button class="btn-field-action" id="btn-copy-url" title="Copy URL" aria-label="Copy URL">
+                    <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  </button>
                 </div>
               </div>
             </div>
@@ -500,20 +548,37 @@
        ========================================================================= -->
 
   <!-- Modal: Item Editor / Creator -->
-  <div id="modal-item-editor" class="modal-overlay">
+  <div id="modal-item-editor" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-editor-action">
     <div class="modal-container">
       <div class="modal-header">
         <div class="modal-title"><span id="modal-editor-action">New Item</span></div>
-        <button class="modal-close-btn" id="btn-close-editor">✕</button>
+        <button class="modal-close-btn" id="btn-close-editor" aria-label="Close item editor">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
 
       <div class="modal-body">
         <div class="tab-pills-row" id="editor-type-pills">
-          <button type="button" class="tab-pill active" data-type="login">🌐 Login</button>
-          <button type="button" class="tab-pill" data-type="card">💳 Card</button>
-          <button type="button" class="tab-pill" data-type="note">📝 Note</button>
-          <button type="button" class="tab-pill" data-type="server">🖥️ Server</button>
-          <button type="button" class="tab-pill" data-type="identity">🪪 Identity</button>
+          <button type="button" class="tab-pill active" data-type="login">
+            <svg class="sv-icon sv-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+            <span>Login</span>
+          </button>
+          <button type="button" class="tab-pill" data-type="card">
+            <svg class="sv-icon sv-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+            <span>Card</span>
+          </button>
+          <button type="button" class="tab-pill" data-type="note">
+            <svg class="sv-icon sv-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
+            <span>Note</span>
+          </button>
+          <button type="button" class="tab-pill" data-type="server">
+            <svg class="sv-icon sv-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/></svg>
+            <span>Server</span>
+          </button>
+          <button type="button" class="tab-pill" data-type="identity">
+            <svg class="sv-icon sv-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            <span>Identity</span>
+          </button>
         </div>
 
         <div class="field-group">
@@ -527,7 +592,10 @@
         <div class="field-group" style="border-top: 1px solid var(--border-subtle); padding-top: 12px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span class="field-label">Custom Fields (KeePass-Style)</span>
-            <button type="button" id="btn-add-custom-field" style="background: transparent; border: 1px solid var(--border-medium); color: var(--accent-light); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 4px; cursor: pointer;">＋ Add Field</button>
+            <button type="button" id="btn-add-custom-field" style="background: transparent; border: 1px solid var(--border-medium); color: var(--accent-light); font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+              <svg class="sv-icon sv-icon-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              Add Field
+            </button>
           </div>
           <div id="editor-custom-fields-list" style="display: flex; flex-direction: column; gap: 8px; margin-top: 4px;"></div>
         </div>
@@ -561,25 +629,30 @@
   </div>
 
   <!-- Modal: KeePass / Vault Import & Export -->
-  <div id="modal-import-export" class="modal-overlay">
-    <div class="modal-container" style="max-width: 580px;">
+  <div id="modal-import-export" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-import-title">
+    <div class="modal-container" style="max-width: 600px;">
       <div class="modal-header">
-        <div class="modal-title">📥 KeePass Migration, Import & Encrypted Backup</div>
-        <button class="modal-close-btn" id="btn-close-import-export">✕</button>
+        <div class="modal-title" id="modal-import-title">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          <span>KeePass Migration, Import &amp; Encrypted Backup</span>
+        </div>
+        <button class="modal-close-btn" id="btn-close-import-export" aria-label="Close import and export modal">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <div class="inspector-card">
-          <div class="field-label">Import from KeePass (XML 2.x / CSV), Chrome CSV, or SecuraVault Backup</div>
+          <div class="field-label">Import from KeePass (XML 2.x / CSV), Bitwarden/Chrome/Edge/Firefox/Safari CSV, or SecuraVault Backup</div>
           <p style="font-size: 12px; color: var(--text-muted);">
-            Export from KeePass/KeePassXC as <strong>XML (2.x)</strong> or <strong>CSV</strong>, then select the file below. Custom fields & 2FA TOTP seeds are preserved automatically.
+            Export from KeePass/KeePassXC as <strong>XML (2.x)</strong> or <strong>CSV</strong> (Bitwarden/Chrome/Firefox/Safari CSV also supported). Custom fields &amp; 2FA TOTP seeds are preserved automatically.
           </p>
           <input type="file" id="import-file-input" accept=".xml,.csv,.json,.svault" class="form-input-clean">
           <div id="import-bk-pwd-row" class="hidden">
-            <label class="field-label">Encrypted Backup Password (.svault)</label>
+            <label class="field-label" for="import-bk-pwd">Encrypted Backup Password (.svault)</label>
             <input type="password" id="import-bk-pwd" class="form-input-clean" placeholder="Password used when exporting .svault">
           </div>
           <div id="import-bk-kf-row" class="hidden">
-            <label class="field-label">Quantum Keyfile (.svkey) - for PQC-sealed backups</label>
+            <label class="field-label" for="import-bk-kf">Quantum Keyfile (.svkey) - for PQC-sealed backups</label>
             <input type="file" id="import-bk-kf" class="form-input-clean">
           </div>
           <button id="btn-run-import" class="btn-primary-action" style="width: auto; align-self: flex-start;">Import Entries into Vault</button>
@@ -588,14 +661,30 @@
         <div class="inspector-card">
           <div class="field-label">Export Vault</div>
           <div class="field-group">
-            <label class="field-label">Backup Password (min 10 chars, for Encrypted .svault)</label>
+            <label class="field-label" for="export-bk-pwd">Backup Password (min 10 chars, for Encrypted .svault)</label>
             <input type="password" id="export-bk-pwd" class="form-input-clean" placeholder="Enter strong password for .svault export...">
           </div>
           <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <button id="btn-export-svault" class="btn-primary-action" style="width: auto; padding: 8px 14px;">🔒 Export Encrypted .svault</button>
-            <button id="btn-export-pqc" class="btn-primary-action" style="width: auto; padding: 8px 14px;" title="Password-less backup sealed to your vault's ML-KEM-768 + X25519 public keys (requires a Quantum Keyfile vault)">&#9883; Export PQC-Sealed Backup</button>
-            <button id="btn-export-csv" class="btn-sidebar-secondary" style="width: auto; padding: 8px 14px;">📄 Export KeePass CSV</button>
-            <button id="btn-export-json" class="btn-sidebar-secondary" style="width: auto; padding: 8px 14px;">{ } Export Plain JSON</button>
+            <button id="btn-export-svault" class="btn-primary-action" style="width: auto; padding: 8px 14px;">
+              <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span>Export Encrypted .svault</span>
+            </button>
+            <button id="btn-export-pqc" class="btn-primary-action" style="width: auto; padding: 8px 14px;" title="Password-less backup sealed to your vault's ML-KEM-768 + X25519 public keys (requires a Quantum Keyfile vault)">
+              <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+              <span>Export PQC-Sealed Backup</span>
+            </button>
+            <button id="btn-export-keepass-xml" class="btn-sidebar-secondary" style="width: auto; padding: 8px 14px;">
+              <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              <span>Export KeePass XML 2.x</span>
+            </button>
+            <button id="btn-export-csv" class="btn-sidebar-secondary" style="width: auto; padding: 8px 14px;">
+              <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <span>Export KeePass CSV</span>
+            </button>
+            <button id="btn-export-json" class="btn-sidebar-secondary" style="width: auto; padding: 8px 14px;">
+              <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>
+              <span>Export Plain JSON</span>
+            </button>
           </div>
         </div>
       </div>
@@ -603,17 +692,22 @@
   </div>
 
   <!-- Modal: Vault Switcher (Multi-Vault Support) -->
-  <div id="modal-vault-switcher" class="modal-overlay">
+  <div id="modal-vault-switcher" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-vault-title">
     <div class="modal-container" style="max-width: 460px;">
       <div class="modal-header">
-        <div class="modal-title">🗄️ Multi-Vault Switcher</div>
-        <button class="modal-close-btn" id="btn-close-vault-switcher">✕</button>
+        <div class="modal-title" id="modal-vault-title">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+          <span>Multi-Vault Switcher</span>
+        </div>
+        <button class="modal-close-btn" id="btn-close-vault-switcher" aria-label="Close vault switcher">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <div class="field-label">Detected Vault Files</div>
         <div id="vault-list-container" style="display: flex; flex-direction: column; gap: 8px;"></div>
         <div style="border-top: 1px solid var(--border-subtle); padding-top: 14px;">
-          <label class="field-label">Create / Open Vault Filename (.svault or .db)</label>
+          <label class="field-label" for="new-vault-filename">Create / Open Vault Filename (.svault or .db)</label>
           <div style="display: flex; gap: 8px; margin-top: 6px;">
             <input type="text" id="new-vault-filename" class="form-input-clean" placeholder="e.g. work.svault">
             <button id="btn-switch-new-vault" class="btn-primary-action" style="width: auto; white-space: nowrap;">Open / Create</button>
@@ -624,11 +718,16 @@
   </div>
 
   <!-- Modal: Emergency Recovery Kit Display -->
-  <div id="modal-recovery-kit" class="modal-overlay">
+  <div id="modal-recovery-kit" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-rec-title">
     <div class="modal-container" style="max-width: 500px;">
       <div class="modal-header">
-        <div class="modal-title">🔑 Emergency Recovery Key</div>
-        <button class="modal-close-btn" id="btn-close-rec-kit">✕</button>
+        <div class="modal-title" id="modal-rec-title">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
+          <span>Emergency Recovery Key</span>
+        </div>
+        <button class="modal-close-btn" id="btn-close-rec-kit" aria-label="Close recovery key dialog">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <p style="font-size: 13px; color: var(--text-muted);">
@@ -636,25 +735,38 @@
         </p>
         <div id="rec-kit-value" class="recovery-key-display">XXXX-XXXX-XXXX-XXXX-XXXX-XXXX</div>
         <div style="display: flex; gap: 10px; justify-content: center;">
-          <button id="btn-copy-rec-kit" class="btn-primary-action" style="width: auto;">📋 Copy Key</button>
-          <button id="btn-download-rec-kit" class="btn-sidebar-secondary" style="width: auto;">💾 Download .txt Kit</button>
+          <button id="btn-copy-rec-kit" class="btn-primary-action" style="width: auto;">
+            <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <span>Copy Key</span>
+          </button>
+          <button id="btn-download-rec-kit" class="btn-sidebar-secondary" style="width: auto;">
+            <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            <span>Download .txt Kit</span>
+          </button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- Modal: Password Generator -->
-  <div id="modal-generator" class="modal-overlay">
+  <div id="modal-generator" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-gen-title">
     <div class="modal-container" style="max-width: 520px;">
       <div class="modal-header">
-        <div class="modal-title">🎲 Password & Passphrase Generator</div>
-        <button class="modal-close-btn" id="btn-close-gen">✕</button>
+        <div class="modal-title" id="modal-gen-title">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" x2="21" y1="20" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" x2="21" y1="15" y2="21"/><line x1="4" x2="9" y1="4" y2="9"/></svg>
+          <span>Password &amp; Passphrase Generator</span>
+        </div>
+        <button class="modal-close-btn" id="btn-close-gen" aria-label="Close generator">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <div style="background: var(--bg-input); border: 1px solid var(--border-medium); border-radius: var(--radius-md); padding: 16px; text-align: center;">
           <div id="gen-output" style="font-family: var(--font-mono); font-size: 18px; font-weight: 700; word-break: break-all; color: var(--accent-light); user-select: text;">Generating...</div>
           <div style="display: flex; justify-content: center; gap: 8px; margin-top: 14px;">
-            <button id="btn-gen-refresh" class="btn-icon-action" title="Regenerate">🔄</button>
+            <button id="btn-gen-refresh" class="btn-icon-action" title="Regenerate" aria-label="Regenerate password">
+              <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            </button>
             <button id="btn-gen-copy" class="btn-primary-action" style="width: auto; padding: 6px 16px;">Copy Password</button>
           </div>
         </div>
@@ -670,7 +782,7 @@
               <span class="field-label">Length</span>
               <span id="gen-len-label" style="font-family: var(--font-mono); font-weight: 700;">20</span>
             </div>
-            <input type="range" id="gen-len-slider" min="8" max="64" value="20" style="width: 100%; accent-color: var(--accent); cursor: pointer;">
+            <input type="range" id="gen-len-slider" min="8" max="64" value="20" aria-label="Password length" style="width: 100%; accent-color: var(--accent); cursor: pointer;">
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 12.5px;">
@@ -687,7 +799,7 @@
               <span class="field-label">Word Count</span>
               <span id="gen-words-label" style="font-family: var(--font-mono); font-weight: 700;">5</span>
             </div>
-            <input type="range" id="gen-words-slider" min="3" max="8" value="5" style="width: 100%; accent-color: var(--accent); cursor: pointer;">
+            <input type="range" id="gen-words-slider" min="3" max="8" value="5" aria-label="Passphrase word count" style="width: 100%; accent-color: var(--accent); cursor: pointer;">
           </div>
         </div>
       </div>
@@ -695,11 +807,16 @@
   </div>
 
   <!-- Modal: Watchtower Health Dashboard -->
-  <div id="modal-watchtower" class="modal-overlay">
+  <div id="modal-watchtower" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-wt-title">
     <div class="modal-container" style="max-width: 680px;">
       <div class="modal-header">
-        <div class="modal-title">🛡️ Watchtower Security Audit</div>
-        <button class="modal-close-btn" id="btn-close-watchtower">✕</button>
+        <div class="modal-title" id="modal-wt-title">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+          <span>Watchtower Security Audit</span>
+        </div>
+        <button class="modal-close-btn" id="btn-close-watchtower" aria-label="Close Watchtower audit">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <div style="display: flex; align-items: center; justify-content: space-around; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 20px;">
@@ -708,11 +825,26 @@
             <div style="font-size: 12px; color: var(--text-muted); font-weight: 600;">Overall Security Score</div>
           </div>
           <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px;">
-            <div>🚨 <strong>Weak Passwords:</strong> <span id="wt-count-weak" style="color: var(--danger);">0</span></div>
-            <div>🔄 <strong>Reused Credentials:</strong> <span id="wt-count-reused" style="color: var(--warning);">0</span></div>
-            <div>⌛ <strong>Expired Entries:</strong> <span id="wt-count-expired" style="color: var(--danger);">0</span></div>
-            <div>⏳ <strong>Stale Accounts (>90d):</strong> <span id="wt-count-stale" style="color: var(--info);">0</span></div>
-            <div>⚠️ <strong>Missing 2FA:</strong> <span id="wt-count-2fa" style="color: var(--text-muted);">0</span></div>
+            <div class="wt-stat-row">
+              <svg class="sv-icon sv-icon-sm" style="color: var(--danger);" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+              <span><strong>Weak Passwords:</strong> <span id="wt-count-weak" style="color: var(--danger);">0</span></span>
+            </div>
+            <div class="wt-stat-row">
+              <svg class="sv-icon sv-icon-sm" style="color: var(--warning);" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              <span><strong>Reused Credentials:</strong> <span id="wt-count-reused" style="color: var(--warning);">0</span></span>
+            </div>
+            <div class="wt-stat-row">
+              <svg class="sv-icon sv-icon-sm" style="color: var(--danger);" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+              <span><strong>Expired Entries:</strong> <span id="wt-count-expired" style="color: var(--danger);">0</span></span>
+            </div>
+            <div class="wt-stat-row">
+              <svg class="sv-icon sv-icon-sm" style="color: var(--info);" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span><strong>Stale Accounts (&gt;90d):</strong> <span id="wt-count-stale" style="color: var(--info);">0</span></span>
+            </div>
+            <div class="wt-stat-row">
+              <svg class="sv-icon sv-icon-sm" style="color: var(--text-muted);" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+              <span><strong>Missing 2FA:</strong> <span id="wt-count-2fa" style="color: var(--text-muted);">0</span></span>
+            </div>
           </div>
         </div>
 
@@ -725,11 +857,16 @@
   </div>
 
   <!-- Modal: Security Audit Logs -->
-  <div id="modal-logs" class="modal-overlay">
+  <div id="modal-logs" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-logs-title">
     <div class="modal-container" style="max-width: 720px;">
       <div class="modal-header">
-        <div class="modal-title">📜 Encrypted Security Audit Log</div>
-        <button class="modal-close-btn" id="btn-close-logs">✕</button>
+        <div class="modal-title" id="modal-logs-title">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="8" x2="16" y1="13" y2="13"/><line x1="8" x2="16" y1="17" y2="17"/></svg>
+          <span>Encrypted Security Audit Log</span>
+        </div>
+        <button class="modal-close-btn" id="btn-close-logs" aria-label="Close audit log">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-body" style="padding: 0;">
         <div id="audit-log-table-container" style="max-height: 400px; overflow-y: auto;"></div>
@@ -738,15 +875,20 @@
   </div>
 
   <!-- Modal: Settings & Preferences -->
-  <div id="modal-settings" class="modal-overlay">
-    <div class="modal-container" style="max-width: 540px;">
+  <div id="modal-settings" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
+    <div class="modal-container" style="max-width: 560px;">
       <div class="modal-header">
-        <div class="modal-title">⚙️ Vault Settings & Credentials</div>
-        <button class="modal-close-btn" id="btn-close-settings">✕</button>
+        <div class="modal-title" id="modal-settings-title">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/></svg>
+          <span>Vault Settings &amp; Compliance</span>
+        </div>
+        <button class="modal-close-btn" id="btn-close-settings" aria-label="Close settings">
+          <svg class="sv-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <div class="field-group">
-          <label class="field-label">Interface Theme</label>
+          <label class="field-label" for="setting-theme">Interface Theme</label>
           <select id="setting-theme" class="form-input-clean">
             <option value="obsidian">Dark Obsidian (Recommended)</option>
             <option value="midnight_indigo">Midnight Indigo</option>
@@ -755,16 +897,25 @@
           </select>
         </div>
 
-        <div class="inspector-card" id="security-panel" style="margin-bottom: 12px;">
-          <div class="field-label">Cryptographic Posture</div>
-          <div id="sec-suite" style="font-size: 12px;"></div>
-          <div id="sec-kdf" style="font-size: 12px;"></div>
-          <div id="sec-pqc" style="font-size: 12px;"></div>
+        <div class="inspector-card" id="security-panel" style="margin-bottom: 4px;">
+          <div class="field-label">Cryptographic &amp; Compliance Posture</div>
+          <div id="sec-suite" style="font-size: 12px; font-family: var(--font-mono); color: var(--text-main);"></div>
+          <div id="sec-kdf" style="font-size: 12px; color: var(--text-muted);"></div>
+          <div id="sec-pqc" style="font-size: 12px; color: var(--text-muted);"></div>
+          <div id="sec-compliance" class="compliance-badges"></div>
+        </div>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border-radius: var(--radius-md); border: 1px solid var(--border-subtle);">
+          <div>
+            <div style="font-weight: 600; font-size: 12.5px;">Anti-Screenshot Window Protection</div>
+            <div style="font-size: 11px; color: var(--text-muted);">Win32 WDA_EXCLUDEFROMCAPTURE hides vault contents from screen capture &amp; OBS</div>
+          </div>
+          <input type="checkbox" id="setting-screen-protection" checked aria-label="Anti-Screenshot Window Protection" style="width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer;">
         </div>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
           <div class="field-group">
-            <label class="field-label">Auto-Lock Timer</label>
+            <label class="field-label" for="setting-autolock">Auto-Lock Timer</label>
             <select id="setting-autolock" class="form-input-clean">
               <option value="1">1 Minute</option>
               <option value="5">5 Minutes</option>
@@ -774,7 +925,7 @@
             </select>
           </div>
           <div class="field-group">
-            <label class="field-label">OS Clipboard Scrubber</label>
+            <label class="field-label" for="setting-clipboard">OS Clipboard Scrubber</label>
             <select id="setting-clipboard" class="form-input-clean">
               <option value="15">15 Seconds</option>
               <option value="30" selected>30 Seconds</option>
@@ -793,9 +944,10 @@
 
         <div style="border-top: 1px solid var(--danger-glow); padding-top: 14px;">
           <div class="field-label" style="color: var(--danger);">Danger Zone</div>
-          <p style="font-size: 11.5px; color: var(--text-muted); margin: 4px 0 10px 0;">Permanently shred and delete your vault using NIST 800-88 3-pass sanitization.</p>
-          <button id="btn-self-destruct" class="btn-sidebar-secondary" style="color: var(--danger); border-color: var(--danger); width: auto; padding: 8px 16px;">
-            🔥 Emergency Self-Destruct
+          <p style="font-size: 11.5px; color: var(--text-muted); margin: 4px 0 10px 0;">Permanently shred and delete your vault (including backups) using NIST SP 800-88 3-pass sanitization.</p>
+          <button id="btn-self-destruct" class="btn-sidebar-secondary" style="color: var(--danger); border-color: var(--danger); width: auto; padding: 8px 16px; gap: 8px;">
+            <svg class="sv-icon sv-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+            <span>Emergency Self-Destruct</span>
           </button>
         </div>
       </div>
@@ -803,7 +955,7 @@
   </div>
 
   <!-- Toast Shelf -->
-  <div id="toast-shelf"></div>
+  <div id="toast-shelf" aria-live="polite"></div>
 
   <script src="app.js"></script>
 </body>

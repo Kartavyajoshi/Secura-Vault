@@ -1,13 +1,14 @@
 //! Native Windows OS Integration (Zero External Crates)
 //! - Background Clipboard Scrubber (works even when browser/app is minimized)
 //! - KeePass-Grade Auto-Type via Win32 SendInput Unicode events
+//! - Anti-Screenshot Window Affinity (WDA_EXCLUDEFROMCAPTURE)
 
 #[cfg(target_os = "windows")]
 mod imp {
     use std::ffi::c_void;
     use std::mem::size_of;
     use std::ptr::{copy_nonoverlapping, null_mut};
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
     use std::thread;
     use std::time::Duration;
     use zeroize::Zeroize;
@@ -21,7 +22,12 @@ mod imp {
     const VK_RETURN: u16 = 0x0D;
     const VK_MENU: u16 = 0x12; // Alt key
 
+    const WDA_NONE: u32 = 0x0000_0000;
+    const WDA_MONITOR: u32 = 0x0000_0001;
+    const WDA_EXCLUDEFROMCAPTURE: u32 = 0x0000_0011;
+
     static CLIPBOARD_GENERATION: AtomicU64 = AtomicU64::new(0);
+    static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
 
     #[repr(C)]
     #[derive(Copy, Clone)]
@@ -53,6 +59,7 @@ mod imp {
         fn SetClipboardData(u_format: u32, h_mem: *mut c_void) -> *mut c_void;
         fn GetClipboardSequenceNumber() -> u32;
         fn SendInput(c_inputs: u32, p_inputs: *const Input, cb_size: i32) -> u32;
+        fn SetWindowDisplayAffinity(hwnd: *mut c_void, dw_affinity: u32) -> i32;
     }
 
     #[link(name = "kernel32")]
@@ -61,6 +68,31 @@ mod imp {
         fn GlobalLock(h_mem: *mut c_void) -> *mut c_void;
         fn GlobalUnlock(h_mem: *mut c_void) -> i32;
         fn GlobalFree(h_mem: *mut c_void) -> *mut c_void;
+    }
+
+    /// Registers the active desktop window HWND for live screen-capture protection updates.
+    pub fn register_main_hwnd(hwnd: isize) {
+        MAIN_HWND.store(hwnd, Ordering::SeqCst);
+    }
+
+    /// Applies or clears Win32 WDA_EXCLUDEFROMCAPTURE on the registered desktop window.
+    pub fn apply_screen_protection(enabled: bool) -> bool {
+        let hwnd_val = MAIN_HWND.load(Ordering::SeqCst);
+        if hwnd_val == 0 {
+            return false;
+        }
+        let hwnd = hwnd_val as *mut c_void;
+        unsafe {
+            if enabled {
+                if SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) != 0 {
+                    return true;
+                }
+                // Fallback for pre-Windows 10 2004 builds
+                SetWindowDisplayAffinity(hwnd, WDA_MONITOR) != 0
+            } else {
+                SetWindowDisplayAffinity(hwnd, WDA_NONE) != 0
+            }
+        }
     }
 
     /// Copies text to Windows clipboard and spawns an OS-level background thread to scrub it.
@@ -162,6 +194,15 @@ mod imp {
         units.zeroize();
     }
 
+    fn zeroize_inputs(events: &mut [Input]) {
+        for ev in events.iter_mut() {
+            unsafe {
+                std::ptr::write_volatile(&mut ev.u.ki.w_vk, 0);
+                std::ptr::write_volatile(&mut ev.u.ki.w_scan, 0);
+            }
+        }
+    }
+
     /// Switches to previous foreground window (Alt+Tab) and types credentials using SendInput.
     pub fn perform_auto_type(
         username: &str,
@@ -205,15 +246,16 @@ mod imp {
             return Err("Nothing to auto-type (both username and password are empty)".to_string());
         }
 
-        unsafe {
-            let sent = SendInput(
+        let sent = unsafe {
+            SendInput(
                 events.len() as u32,
                 events.as_ptr(),
                 size_of::<Input>() as i32,
-            );
-            if sent == 0 {
-                return Err("SendInput failed to deliver keystrokes".to_string());
-            }
+            )
+        };
+        zeroize_inputs(&mut events);
+        if sent == 0 {
+            return Err("SendInput failed to deliver keystrokes".to_string());
         }
 
         Ok(())
@@ -233,6 +275,12 @@ mod imp {
 
 #[cfg(not(target_os = "windows"))]
 mod imp {
+    pub fn register_main_hwnd(_hwnd: isize) {}
+
+    pub fn apply_screen_protection(_enabled: bool) -> bool {
+        false
+    }
+
     pub fn copy_and_schedule_clear(_text: &str, _clear_after_secs: u64) -> Result<(), String> {
         Err("Native Win32 clipboard scrubber is only available on Windows".to_string())
     }
@@ -246,4 +294,6 @@ mod imp {
     }
 }
 
-pub use imp::{copy_and_schedule_clear, perform_auto_type};
+pub use imp::{
+    apply_screen_protection, copy_and_schedule_clear, perform_auto_type, register_main_hwnd,
+};

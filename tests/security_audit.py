@@ -285,10 +285,17 @@ def test_static_security_invariants():
         assert "0.0.0.0" not in text, f"Wildcard bind 0.0.0.0 found in {rel}"
         assert "Access-Control-Allow-Origin\", \"*\"" not in text and "Access-Control-Allow-Origin\"[..], &b\"*\"" not in text, f"Wildcard CORS found in {rel}"
 
-    # 2. No dangerous JS sinks
+    # 2. No dangerous JS sinks or non-cryptographic Math.random()
     app_js = open(os.path.join(root, "frontend/app.js"), "r", encoding="utf-8").read()
-    for bad in ["eval(", "document.write(", "new Function("]:
-        assert bad not in app_js, f"Dangerous sink {bad} found in frontend/app.js"
+    for bad in ["eval(", "document.write(", "new Function(", "Math.random("]:
+        assert bad not in app_js, f"Insecure JS API {bad} found in frontend/app.js"
+
+    # 2b. Verify zero emojis in UI/Rust sources (SVG icon compliance)
+    for rel in ["frontend/index.html", "frontend/app.js", "src/main.rs", "src/server.rs", "src/db.rs"]:
+        text = open(os.path.join(root, rel), "r", encoding="utf-8").read()
+        for ch in text:
+            o = ord(ch)
+            assert not (0x1F300 <= o <= 0x1FAFF), f"Emoji U+{o:04X} found in {rel}; use SVG icons instead"
 
     # 3. Verify no binaries or vault DBs tracked in Git
     tracked = subprocess.check_output(["git", "ls-files"], cwd=root).decode("utf-8").splitlines()

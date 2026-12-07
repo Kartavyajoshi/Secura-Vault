@@ -35,13 +35,79 @@
 
   const API_BASE = '';
 
+  function setSessionToken(tok) {
+    state.status.session_token = tok || null;
+    try {
+      if (tok) window.sessionStorage.setItem('sv_session_token', tok);
+      else window.sessionStorage.removeItem('sv_session_token');
+    } catch (e) {}
+  }
+
+  function getSessionToken() {
+    if (state.status.session_token) return state.status.session_token;
+    try {
+      return window.sessionStorage.getItem('sv_session_token');
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function svgIcon(name, cls = '') {
+    const c = cls ? `sv-icon ${cls}` : 'sv-icon';
+    switch (name) {
+      case 'check-circle':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`;
+      case 'x-circle':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`;
+      case 'info':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>`;
+      case 'globe':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`;
+      case 'credit-card':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>`;
+      case 'file-text':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>`;
+      case 'server':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>`;
+      case 'id-card':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+      case 'key':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>`;
+      case 'trash':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>`;
+      case 'search':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
+      case 'copy':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
+      case 'star':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+      case 'star-filled':
+        return `<svg class="${c} sv-icon-filled" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+      case 'eye':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`;
+      case 'eye-off':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>`;
+      case 'x':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+      case 'shuffle':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" x2="21" y1="20" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" x2="21" y1="15" y2="21"/><line x1="4" x2="9" y1="4" y2="9"/></svg>`;
+      case 'database':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>`;
+      case 'shield-check':
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
+      default:
+        return `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg>`;
+    }
+  }
+
   // =========================================================================
   // 1. API CLIENT
   // =========================================================================
   async function apiCall(endpoint, method = 'GET', body = null) {
     const headers = { 'Content-Type': 'application/json' };
-    if (state.status.session_token) {
-      headers['X-Session-Token'] = state.status.session_token;
+    const tok = getSessionToken();
+    if (tok) {
+      headers['X-Session-Token'] = tok;
     }
 
     const opts = { method, headers };
@@ -66,8 +132,9 @@
 
     const pill = document.createElement('div');
     pill.className = `toast-pill ${type}`;
-    const icon = type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️';
-    pill.innerHTML = `<span>${icon}</span><span>${escapeHtml(message)}</span>`;
+    const iconName = type === 'success' ? 'check-circle' : type === 'error' ? 'x-circle' : 'info';
+    const iconColor = type === 'success' ? 'var(--success)' : type === 'error' ? 'var(--danger)' : 'var(--accent-light)';
+    pill.innerHTML = `<span style="color: ${iconColor}; display: inline-flex;">${svgIcon(iconName, 'sv-icon-sm')}</span><span>${escapeHtml(message)}</span>`;
     shelf.appendChild(pill);
 
     setTimeout(() => {
@@ -282,15 +349,22 @@
     'storm', 'summit', 'swift', 'tempo', 'thunder', 'titan', 'vortex', 'wave', 'zenith', 'zephyr'
   ];
 
+  function csprngInt(maxExclusive) {
+    const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive;
+    const buf = new Uint32Array(1);
+    while (true) {
+      window.crypto.getRandomValues(buf);
+      if (buf[0] < limit) return buf[0] % maxExclusive;
+    }
+  }
+
   function generatePassphrase(words = 5, sep = '-') {
     const selected = [];
-    const arr = new Uint32Array(words);
-    window.crypto.getRandomValues(arr);
     for (let i = 0; i < words; i++) {
-      const word = WORDLIST[arr[i] % WORDLIST.length];
+      const word = WORDLIST[csprngInt(WORDLIST.length)];
       selected.push(word.charAt(0).toUpperCase() + word.slice(1));
     }
-    const num = Math.floor(Math.random() * 90) + 10;
+    const num = csprngInt(90) + 10;
     return selected.join(sep) + sep + num;
   }
 
@@ -302,11 +376,9 @@
     if (syms) chars += '!@#$%^&*()-_=+[]{}|;:,.<>?';
     if (!chars) chars = 'abcdefghijkmnopqrstuvwxyz23456789';
 
-    const arr = new Uint32Array(len);
-    window.crypto.getRandomValues(arr);
     let result = '';
     for (let i = 0; i < len; i++) {
-      result += chars[arr[i] % chars.length];
+      result += chars[csprngInt(chars.length)];
     }
     return result;
   }
@@ -319,13 +391,35 @@
     if (!d || !d.crypto_suite) return;
     set('sec-suite', 'Suite: ' + d.crypto_suite);
     if (d.kdf) set('sec-kdf', `KDF: ${d.kdf.algorithm} (${Math.round(d.kdf.memory_kib / 1024)} MiB, t=${d.kdf.iterations}, p=${d.kdf.parallelism})`);
-    set('sec-pqc', d.pqc_enabled ? 'Post-quantum: ENABLED (' + (d.pqc_algorithm || 'ML-KEM-768 + X25519') + ')' : 'Post-quantum: not enabled (AES-256 + Argon2id are already quantum-resistant; add a Quantum Keyfile for the hybrid KEM factor)');
+    set('sec-pqc', d.pqc_enabled ? 'Post-quantum: ENABLED (' + (d.pqc_algorithm || 'ML-KEM-768 + X25519') + ')' : 'Post-quantum: not enabled (AES-256 + Argon2id active; add a Quantum Keyfile for hybrid KEM)');
+    const compEl = document.getElementById('sec-compliance');
+    if (compEl) {
+      const badges = [
+        'AES-256-GCM AEAD',
+        'Argon2id RFC 9106',
+        'NIST SP 800-88 Shred',
+        'NIST SP 800-63B KDF',
+        'RFC 6238 TOTP',
+        'CSP + Loopback Guard'
+      ];
+      if (d.pqc_enabled) badges.unshift('FIPS 203 ML-KEM-768');
+      if (d.screen_protection) badges.push('Win32 Capture Guard');
+      compEl.innerHTML = badges.map(b => `<span class="compliance-badge">${svgIcon('shield-check', 'sv-icon-xs')}<span>${escapeHtml(b)}</span></span>`).join('');
+    }
   }
 
   async function checkVaultStatus() {
     try {
       const data = await apiCall('/api/status');
+      const prevTok = getSessionToken();
       state.status = data;
+      if (data.session_token) {
+        setSessionToken(data.session_token);
+      } else if (!data.locked && prevTok) {
+        state.status.session_token = prevTok;
+      } else if (data.locked) {
+        setSessionToken(null);
+      }
       renderSecurityPanel(data);
 
       const vaultName = data.vault_path || 'vault.db';
@@ -337,6 +431,10 @@
         document.documentElement.setAttribute('data-theme', data.theme);
         const sel = document.getElementById('setting-theme');
         if (sel) sel.value = data.theme;
+      }
+      const spEl = document.getElementById('setting-screen-protection');
+      if (spEl && data.screen_protection !== undefined) {
+        spEl.checked = Boolean(data.screen_protection);
       }
       if (data.auto_lock_minutes) {
         const al = document.getElementById('setting-autolock');
@@ -382,9 +480,7 @@
     }
 
     const kfGroup = document.getElementById('login-keyfile-group');
-    if (state.status.keyfile_required) {
-      kfGroup.classList.remove('hidden');
-    }
+    kfGroup.classList.toggle('hidden', !state.status.keyfile_required);
 
     if (state.status.pending_mfa) {
       document.getElementById('login-mfa-group').classList.remove('hidden');
@@ -438,14 +534,14 @@
     document.getElementById('count-identity').textContent = counts.identity;
   }
 
-  function getCategoryIcon(type) {
+  function getCategoryIcon(type, cls = 'sv-icon') {
     switch (type) {
-      case 'login': return '🌐';
-      case 'card': return '💳';
-      case 'note': return '📝';
-      case 'server': return '🖥️';
-      case 'identity': return '🪪';
-      default: return '🔑';
+      case 'login': return svgIcon('globe', cls);
+      case 'card': return svgIcon('credit-card', cls);
+      case 'note': return svgIcon('file-text', cls);
+      case 'server': return svgIcon('server', cls);
+      case 'identity': return svgIcon('id-card', cls);
+      default: return svgIcon('key', cls);
     }
   }
 
@@ -489,7 +585,7 @@
     if (filtered.length === 0) {
       container.innerHTML = `
         <div class="empty-list-view">
-          <div class="empty-list-icon">${isTrashView ? '🗑️' : '🔍'}</div>
+          <div class="empty-list-icon">${svgIcon(isTrashView ? 'trash' : 'search', 'sv-icon-xl')}</div>
           <div style="font-weight: 600; font-size: 13px;">${isTrashView ? 'Recycle Bin is empty' : 'No items found'}</div>
           <div style="font-size: 11.5px; margin-top: 4px;">${isTrashView ? 'Deleted entries stay safely here until purged' : 'Click "+ New Item" or import from KeePass'}</div>
         </div>
@@ -516,8 +612,8 @@
           </div>
         </div>
         <div class="item-card-right">
-          ${!item.is_trashed && item.data?.password ? `<button class="item-quick-copy" title="Quick Copy Password" data-id="${item.id}">📋</button>` : ''}
-          ${!item.is_trashed ? `<button class="item-btn-star ${item.is_favorite ? 'favorited' : ''}" data-id="${item.id}">${item.is_favorite ? '★' : '☆'}</button>` : ''}
+          ${!item.is_trashed && item.data?.password ? `<button class="item-quick-copy" title="Quick Copy Password" aria-label="Quick Copy Password" data-id="${item.id}">${svgIcon('copy', 'sv-icon-sm')}</button>` : ''}
+          ${!item.is_trashed ? `<button class="item-btn-star ${item.is_favorite ? 'favorited' : ''}" aria-label="Toggle Favorite" data-id="${item.id}">${svgIcon(item.is_favorite ? 'star-filled' : 'star', 'sv-icon-sm')}</button>` : ''}
         </div>
       `;
 
@@ -563,7 +659,7 @@
     document.getElementById('inspector-empty-state').classList.add('hidden');
     document.getElementById('inspector-details').classList.remove('hidden');
 
-    document.getElementById('item-detail-avatar').textContent = getCategoryIcon(item.item_type);
+    document.getElementById('item-detail-avatar').innerHTML = getCategoryIcon(item.item_type, 'sv-icon-lg');
     document.getElementById('item-detail-title').textContent = item.title;
     document.getElementById('item-detail-cat-badge').textContent = item.item_type.toUpperCase();
     document.getElementById('item-detail-category-tag').textContent = item.category || 'General';
@@ -602,7 +698,7 @@
     starBtn.classList.toggle('hidden', isTrashed);
     delBtn.title = isTrashed ? 'Delete Permanently Forever' : 'Move to Recycle Bin';
 
-    starBtn.textContent = item.is_favorite ? '★' : '☆';
+    starBtn.innerHTML = svgIcon(item.is_favorite ? 'star-filled' : 'star');
     starBtn.style.color = item.is_favorite ? '#eab308' : 'var(--text-muted)';
 
     // Username
@@ -725,8 +821,8 @@
             ${f.isSecret ? '••••••••••••••••' : escapeHtml(f.val)}
           </span>
           <div class="field-actions">
-            ${f.isSecret ? '<button class="btn-field-action btn-dyn-reveal" title="Show / Hide">👁️</button>' : ''}
-            <button class="btn-field-action btn-dyn-copy" data-val="${escapeHtml(f.val)}" title="Copy">📋</button>
+            ${f.isSecret ? `<button class="btn-field-action btn-dyn-reveal" title="Show / Hide" aria-label="Toggle secret visibility">${svgIcon('eye', 'sv-icon-sm')}</button>` : ''}
+            <button class="btn-field-action btn-dyn-copy" data-val="${escapeHtml(f.val)}" title="Copy" aria-label="Copy field value">${svgIcon('copy', 'sv-icon-sm')}</button>
           </div>
         </div>
       </div>
@@ -739,13 +835,16 @@
     });
     container.querySelectorAll('.btn-dyn-reveal').forEach(btn => {
       btn.addEventListener('click', (e) => {
-        const span = e.target.closest('.field-value-row').querySelector('.field-value-text');
+        const b = e.currentTarget;
+        const span = b.closest('.field-value-row').querySelector('.field-value-text');
         if (span.getAttribute('data-masked') === '1') {
           span.textContent = span.getAttribute('data-plain');
           span.setAttribute('data-masked', '0');
+          b.innerHTML = svgIcon('eye-off', 'sv-icon-sm');
         } else {
           span.textContent = '••••••••••••••••';
           span.setAttribute('data-masked', '1');
+          b.innerHTML = svgIcon('eye', 'sv-icon-sm');
         }
       });
     });
@@ -766,21 +865,24 @@
           <div style="font-size: 11px; color: var(--text-faint);">Saved ${timeAgo(h.saved_at)}</div>
         </div>
         <div style="display: flex; gap: 6px;">
-          <button class="btn-field-action btn-hist-reveal" title="Show Old Password">👁️</button>
-          <button class="btn-field-action btn-hist-copy" data-val="${escapeHtml(h.password)}" title="Copy Old Password">📋</button>
+          <button class="btn-field-action btn-hist-reveal" title="Show Old Password" aria-label="Toggle old password visibility">${svgIcon('eye', 'sv-icon-sm')}</button>
+          <button class="btn-field-action btn-hist-copy" data-val="${escapeHtml(h.password)}" title="Copy Old Password" aria-label="Copy old password">${svgIcon('copy', 'sv-icon-sm')}</button>
         </div>
       </div>
     `).join('');
 
     list.querySelectorAll('.btn-hist-reveal').forEach(btn => {
       btn.addEventListener('click', (e) => {
-        const span = e.target.closest('.history-row').querySelector('.hist-pwd');
+        const b = e.currentTarget;
+        const span = b.closest('.history-row').querySelector('.hist-pwd');
         if (span.getAttribute('data-masked') === '1') {
           span.textContent = span.getAttribute('data-plain');
           span.setAttribute('data-masked', '0');
+          b.innerHTML = svgIcon('eye-off', 'sv-icon-sm');
         } else {
           span.textContent = '••••••••••••';
           span.setAttribute('data-masked', '1');
+          b.innerHTML = svgIcon('eye', 'sv-icon-sm');
         }
       });
     });
@@ -884,7 +986,7 @@
       <label style="font-size: 11px; display: flex; align-items: center; gap: 4px; color: var(--text-muted); cursor: pointer;">
         <input type="checkbox" class="cf-prot" ${isProtected ? 'checked' : ''} style="accent-color: var(--accent);"> Hide
       </label>
-      <button type="button" class="btn-icon-action danger cf-del" title="Remove Field" style="width: 30px; height: 30px;">✕</button>
+      <button type="button" class="btn-icon-action danger cf-del" title="Remove Field" aria-label="Remove Field" style="width: 30px; height: 30px;">${svgIcon('x', 'sv-icon-xs')}</button>
     `;
     row.querySelector('.cf-del').addEventListener('click', () => row.remove());
     list.appendChild(row);
@@ -903,11 +1005,11 @@
         <div class="field-group">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <label class="field-label">Password</label>
-            <button type="button" id="btn-editor-gen-pwd" style="background: transparent; border: none; color: var(--accent-light); font-size: 11px; font-weight: 600; cursor: pointer;">🎲 Generate Strong</button>
+            <button type="button" id="btn-editor-gen-pwd" style="background: transparent; border: none; color: var(--accent-light); font-size: 11px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">${svgIcon('shuffle', 'sv-icon-xs')}<span>Generate Strong</span></button>
           </div>
           <div class="input-field-wrapper">
             <input type="password" id="form-pwd" class="form-input-clean" value="${escapeHtml(data.password || '')}" placeholder="Password...">
-            <button type="button" class="auth-input-btn" id="btn-toggle-edit-pwd">👁️</button>
+            <button type="button" class="auth-input-btn" id="btn-toggle-edit-pwd" aria-label="Toggle password visibility">${svgIcon('eye', 'sv-icon-sm')}</button>
           </div>
         </div>
         <div class="field-group">
@@ -923,11 +1025,15 @@
         const inp = document.getElementById('form-pwd');
         inp.value = generatePassword(22);
         inp.type = 'text';
+        const eyeBtn = document.getElementById('btn-toggle-edit-pwd');
+        if (eyeBtn) eyeBtn.innerHTML = svgIcon('eye-off', 'sv-icon-sm');
         showToast('Generated strong 22-character password!', 'info');
       });
-      document.getElementById('btn-toggle-edit-pwd')?.addEventListener('click', () => {
+      document.getElementById('btn-toggle-edit-pwd')?.addEventListener('click', (e) => {
         const inp = document.getElementById('form-pwd');
-        inp.type = inp.type === 'password' ? 'text' : 'password';
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        e.currentTarget.innerHTML = svgIcon(show ? 'eye-off' : 'eye', 'sv-icon-sm');
       });
     } else if (type === 'card') {
       container.innerHTML = `
@@ -1185,7 +1291,7 @@
       });
 
       if (recs.innerHTML === '') {
-        recs.innerHTML = `<div style="text-align: center; color: var(--success); padding: 24px; font-weight: 600;">🎉 Pristine Vault Health! No weak, expired, or reused credentials found.</div>`;
+        recs.innerHTML = `<div style="text-align: center; color: var(--success); padding: 24px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px;">${svgIcon('shield-check')}<span>Pristine Vault Health! No weak, expired, or reused credentials found.</span></div>`;
       }
 
       recs.querySelectorAll('.btn-fix-item').forEach(btn => {
@@ -1240,7 +1346,7 @@
       const container = document.getElementById('vault-list-container');
       container.innerHTML = (res.vaults || []).map(v => `
         <div class="vault-item-card ${v === res.current ? 'active' : ''}" data-vault="${escapeHtml(v)}">
-          <span>🗄️ <strong>${escapeHtml(v)}</strong></span>
+          <span style="display: inline-flex; align-items: center; gap: 8px;">${svgIcon('database', 'sv-icon-sm')}<strong>${escapeHtml(v)}</strong></span>
           <span style="font-size: 11px; color: var(--accent-light);">${v === res.current ? 'Active' : 'Open'}</span>
         </div>
       `).join('');
@@ -1272,6 +1378,16 @@
   // 10. EVENT LISTENERS
   // =========================================================================
   function initEventListeners() {
+    // Keyboard activation for accessible role="button" elements
+    document.querySelectorAll('[role="button"]').forEach(el => {
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          el.click();
+        }
+      });
+    });
+
     // Sidebar Navigation
     document.querySelectorAll('.sidebar .nav-item[data-category]').forEach(nav => {
       nav.addEventListener('click', () => {
@@ -1317,11 +1433,12 @@
       try {
         await apiCall('/api/auth/lock', 'POST');
         playTone(330, 'sine', 0.1, 0.05);
+        setSessionToken(null);
         state.status.locked = true;
         state.items = [];
         state.trashedItems = [];
         state.selectedItemId = null;
-        showLoginScreen();
+        await checkVaultStatus();
         showToast('Vault locked & RAM keys wiped', 'info');
       } catch (e) {
         location.reload();
@@ -1388,14 +1505,17 @@
     document.getElementById('btn-copy-pwd')?.addEventListener('click', () => {
       copyToClipboard(document.getElementById('val-password').getAttribute('data-plain'), 'Password');
     });
-    document.getElementById('btn-reveal-pwd')?.addEventListener('click', () => {
+    document.getElementById('btn-reveal-pwd')?.addEventListener('click', (e) => {
       const span = document.getElementById('val-password');
+      const btn = e.currentTarget;
       if (span.getAttribute('data-masked') === '1') {
         span.textContent = span.getAttribute('data-plain');
         span.setAttribute('data-masked', '0');
+        btn.innerHTML = svgIcon('eye-off', 'sv-icon-sm');
       } else {
         span.textContent = '••••••••••••••••';
         span.setAttribute('data-masked', '1');
+        btn.innerHTML = svgIcon('eye', 'sv-icon-sm');
       }
     });
     document.getElementById('btn-copy-totp')?.addEventListener('click', () => {
@@ -1533,6 +1653,16 @@
       }
     });
 
+    document.getElementById('btn-export-keepass-xml')?.addEventListener('click', async () => {
+      try {
+        const res = await apiCall('/api/export', 'POST', { format: 'keepass_xml' });
+        downloadTextFile(res.filename, res.data, 'application/xml');
+        showToast('KeePass 2.x XML exported!', 'success');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    });
+
     document.getElementById('btn-export-csv')?.addEventListener('click', async () => {
       try {
         const res = await apiCall('/api/export', 'POST', { format: 'csv' });
@@ -1559,6 +1689,16 @@
       document.documentElement.setAttribute('data-theme', theme);
       apiCall('/api/settings/theme', 'POST', { theme });
     });
+    document.getElementById('setting-screen-protection')?.addEventListener('change', async (e) => {
+      try {
+        await apiCall('/api/settings', 'POST', { settings: { screen_protection: e.target.checked ? '1' : '0' } });
+        state.status.screen_protection = e.target.checked;
+        renderSecurityPanel(state.status);
+        showToast(e.target.checked ? 'Win32 Anti-Screenshot guard enabled' : 'Anti-Screenshot guard disabled', 'info');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
     document.getElementById('setting-autolock')?.addEventListener('change', (e) => {
       apiCall('/api/settings', 'POST', { settings: { auto_lock_minutes: e.target.value } });
       showToast('Auto-Lock timer updated', 'info');
@@ -1575,10 +1715,13 @@
         return;
       }
       try {
-        await apiCall('/api/auth/change-password', 'POST', {
+        const res = await apiCall('/api/auth/change-password', 'POST', {
           new_password: newPwd,
           hw_bound: state.status.hw_bound
         });
+        if (res.session_token) {
+          setSessionToken(res.session_token);
+        }
         document.getElementById('setting-new-master-pwd').value = '';
         showToast('Master Password rotated safely!', 'success');
       } catch (e) {
@@ -1591,6 +1734,7 @@
       if (p === 'DELETE MY VAULT FOREVER') {
         try {
           await apiCall('/api/self-destruct', 'POST', { confirmation: 'DELETE MY VAULT FOREVER' });
+          setSessionToken(null);
           location.reload();
         } catch (e) {
           showToast('Self-destruct failed', 'error');
@@ -1608,7 +1752,8 @@
         const res = await apiCall('/api/tools/keyfile');
         state.setupKeyfileB64 = stringToBase64(res.content);
         downloadTextFile(res.filename, res.content, 'application/xml');
-        document.getElementById('setup-keyfile-status').textContent = `✅ Generated & Loaded: ${res.filename}`;
+        document.getElementById('setup-keyfile-status').textContent = `Generated & Loaded: ${res.filename}`;
+        document.getElementById('setup-keyfile-status').style.color = 'var(--success)';
         showToast('Generated SecuraVault.svkey! Keep it safe!', 'success');
       } catch (e) {
         showToast('Failed to generate keyfile', 'error');
@@ -1619,7 +1764,8 @@
       const f = e.target.files?.[0];
       if (!f) return;
       state.setupKeyfileB64 = await readFileAsBase64(f);
-      document.getElementById('setup-keyfile-status').textContent = `✅ Keyfile Loaded: ${f.name}`;
+      document.getElementById('setup-keyfile-status').textContent = `Keyfile Loaded: ${f.name}`;
+      document.getElementById('setup-keyfile-status').style.color = 'var(--success)';
     });
 
     document.getElementById('btn-toggle-login-keyfile')?.addEventListener('click', () => {
@@ -1630,18 +1776,23 @@
       const f = e.target.files?.[0];
       if (!f) return;
       state.loginKeyfileB64 = await readFileAsBase64(f);
-      document.getElementById('login-keyfile-label').textContent = `✅ ${f.name}`;
+      document.getElementById('login-keyfile-label').textContent = `Loaded: ${f.name}`;
+      document.getElementById('login-keyfile-label').style.color = 'var(--success)';
       document.getElementById('login-keyfile-box').classList.add('loaded');
     });
 
     // Auth Forms
-    document.getElementById('btn-toggle-login-eye')?.addEventListener('click', () => {
+    document.getElementById('btn-toggle-login-eye')?.addEventListener('click', (e) => {
       const inp = document.getElementById('login-pwd');
-      inp.type = inp.type === 'password' ? 'text' : 'password';
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      e.currentTarget.innerHTML = svgIcon(show ? 'eye-off' : 'eye');
     });
-    document.getElementById('btn-toggle-setup-eye')?.addEventListener('click', () => {
+    document.getElementById('btn-toggle-setup-eye')?.addEventListener('click', (e) => {
       const inp = document.getElementById('setup-pwd');
-      inp.type = inp.type === 'password' ? 'text' : 'password';
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      e.currentTarget.innerHTML = svgIcon(show ? 'eye-off' : 'eye');
     });
     document.getElementById('setup-pwd')?.addEventListener('input', (e) => {
       const ent = calculateEntropy(e.target.value);
@@ -1751,10 +1902,10 @@
         test_code: mfa ? testCode : ''
       });
 
-      state.status.session_token = res.session_token;
+      setSessionToken(res.session_token);
       state.status.initialized = true;
       state.status.locked = false;
-      state.status.keyfile_required = useKeyfile;
+      state.status.keyfile_required = useKeyfile || usePqc;
       state.setupKeyfileB64 = '';
       if (res.pqc_keyfile) {
         downloadTextFile('SecuraVault_Quantum.svkey', typeof res.pqc_keyfile === 'string' ? res.pqc_keyfile : JSON.stringify(res.pqc_keyfile, null, 2), 'application/json');
@@ -1800,7 +1951,7 @@
         return;
       }
 
-      state.status.session_token = res.session_token;
+      setSessionToken(res.session_token);
       state.status.locked = false;
       document.getElementById('login-pwd').value = '';
       state.loginKeyfileB64 = '';

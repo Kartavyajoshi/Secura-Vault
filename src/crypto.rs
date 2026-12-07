@@ -98,7 +98,10 @@ impl SecurityCore {
     pub fn get_hardware_fingerprint() -> [u8; 32] {
         #[cfg(target_os = "windows")]
         {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             if let Ok(output) = std::process::Command::new("powershell")
+                .creation_flags(CREATE_NO_WINDOW)
                 .args([
                     "-NoProfile",
                     "-Command",
@@ -377,6 +380,34 @@ impl SecurityCore {
         ab.ct_eq(bb).into()
     }
 
+    /// NIST SP 800-63B §5.1.1.2 master password validation (minimum length + breached/common list).
+    pub fn validate_master_password(password: &str) -> Result<(), String> {
+        let len = password.chars().count();
+        if len < 8 {
+            return Err("Master password must be at least 8 characters".to_string());
+        }
+        if len > 1024 {
+            return Err("Master password exceeds maximum length (1024 characters)".to_string());
+        }
+        let lower = password.trim().to_ascii_lowercase();
+        const BLOCKED_COMMON: &[&str] = &[
+            "password", "password1", "password123", "passw0rd", "12345678",
+            "123456789", "1234567890", "qwerty123", "qwertyuiop", "admin123",
+            "administrator", "letmein1", "welcome1", "iloveyou", "changeme",
+            "securavault", "trustno1", "sunshine1", "football1", "princess1",
+        ];
+        if BLOCKED_COMMON.iter().any(|b| lower == *b) {
+            return Err("Password is on the known breached/common password list (NIST 800-63B)".to_string());
+        }
+        let mut chars = password.chars();
+        if let Some(first) = chars.next() {
+            if chars.all(|c| c == first) {
+                return Err("Master password cannot consist of a single repeated character".to_string());
+            }
+        }
+        Ok(())
+    }
+
     /// Extracts raw Base32 secret from either an `otpauth://` URI or raw Base32 string.
     pub fn extract_totp_secret(input: &str) -> String {
         let trimmed = input.trim();
@@ -386,7 +417,13 @@ impl SecurityCore {
                 for pair in query.split('&') {
                     if let Some((k, v)) = pair.split_once('=') {
                         if k.eq_ignore_ascii_case("secret") {
-                            return v.trim().to_uppercase();
+                            return v
+                                .replace("%3d", "")
+                                .replace("%3D", "")
+                                .chars()
+                                .filter(|c| c.is_ascii_alphanumeric())
+                                .collect::<String>()
+                                .to_uppercase();
                         }
                     }
                 }
@@ -451,7 +488,7 @@ impl SecurityCore {
         for offset in -window..=window {
             let check_time = (now + offset * 30).max(0) as u64;
             if let Ok(expected) = Self::get_totp_code(secret_b32, Some(check_time)) {
-                if expected == code_clean {
+                if Self::constant_time_eq(&expected, code_clean) {
                     return true;
                 }
             }
@@ -713,10 +750,19 @@ impl SecurityCore {
                 remaining -= to_write as u64;
             }
             file.flush().map_err(|e| e.to_string())?;
+            file.sync_all().map_err(|e| e.to_string())?;
         }
 
         drop(file);
-        std::fs::remove_file(path).map_err(|e| e.to_string())?;
+        buffer.zeroize();
+
+        // Scrub directory entry metadata before unlinking (NIST SP 800-88)
+        let renamed_path = path.with_file_name(format!("~shred_{}.tmp", rng.gen::<u64>()));
+        if std::fs::rename(path, &renamed_path).is_ok() {
+            std::fs::remove_file(&renamed_path).map_err(|e| e.to_string())?;
+        } else {
+            std::fs::remove_file(path).map_err(|e| e.to_string())?;
+        }
         Ok(())
     }
 }

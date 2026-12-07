@@ -14,11 +14,11 @@
 
 ---
 
-## 📸 Screenshots
+## Screenshots
 
 | **Obsidian 3-Pane Vault Workspace** | **Watchtower Security Audit** |
 | :---: | :---: |
-| <img src="docs/screenshots/02_vault_workspace.png" alt="Vault Workspace" width="100%" /><br/><sub>Live RFC 6238 TOTP ring, custom fields, entropy score & Win32 ⚡ Auto-Type</sub> | <img src="docs/screenshots/03_watchtower_audit.png" alt="Watchtower Security Audit" width="100%" /><br/><sub>Detects weak, reused, expired & stale passwords with 1-click remediation</sub> |
+| <img src="docs/screenshots/02_vault_workspace.png" alt="Vault Workspace" width="100%" /><br/><sub>Live RFC 6238 TOTP ring, custom fields, entropy score & Win32 Auto-Type</sub> | <img src="docs/screenshots/03_watchtower_audit.png" alt="Watchtower Security Audit" width="100%" /><br/><sub>Detects weak, reused, expired & stale passwords with 1-click remediation</sub> |
 
 | **Zero-Knowledge Setup + `.svkey` Keyfile** | **Keyfile 2FA & Multi-Vault Unlock** |
 | :---: | :---: |
@@ -26,11 +26,15 @@
 
 | **Cryptographic Password & Passphrase Generator** | **KeePass XML/CSV Migration & `.svault` Backup** |
 | :---: | :---: |
-| <img src="docs/screenshots/04_password_generator.png" alt="Password Generator" width="100%" /><br/><sub>CSPRNG character pool & Diceware passphrase generator with OS clipboard scrubber</sub> | <img src="docs/screenshots/05_keepass_migration.png" alt="KeePass Migration" width="100%" /><br/><sub>1-click import from KeePass 2.x XML, CSV, or encrypted .svault backups</sub> |
+| <img src="docs/screenshots/04_password_generator.png" alt="Password Generator" width="100%" /><br/><sub>CSPRNG character pool & Diceware passphrase generator with OS clipboard scrubber</sub> | <img src="docs/screenshots/05_keepass_migration.png" alt="KeePass Migration" width="100%" /><br/><sub>Bidirectional KeePass 2.x XML, Bitwarden/Chrome/Edge CSV, & encrypted .svault backups</sub> |
+
+| **Settings & Compliance Posture** | **Compliance & Standards Matrix** |
+| :---: | :--- |
+| <img src="docs/screenshots/07_settings_compliance.png" alt="Settings and Compliance Posture" width="100%" /><br/><sub>Live crypto suite, KDF cost, PQC status, Win32 `WDA_EXCLUDEFROMCAPTURE` & compliance badges</sub> | - **AES-256-GCM AEAD** with length-prefixed AAD binding<br/>- **Argon2id (RFC 9106)** `256 MiB` + HKDF-SHA256 domain separation<br/>- **NIST FIPS 203 (ML-KEM-768)** + X25519 hybrid PQC keyfiles<br/>- **NIST SP 800-88** 3-pass disk + `.bak` cryptographic shredder<br/>- **NIST SP 800-63B** master password policy & breached list guard<br/>- **RFC 6238** constant-time TOTP + brute-force lockout<br/>- **WCAG 2.1 AA** vector SVG UI + Strict CSP & Loopback Origin Guard |
 
 ---
 
-## 🧬 What's new in 4.0
+## What's new in 4.0
 
 - **New v4 crypto suite** `v4-aes256gcm-argon2id-hkdf-mlkem768-x25519`: Argon2id (256 MiB, t=3, p=4, parameters stored in the header and clamped on read), length-prefixed KDF input, HKDF-SHA256 key separation, AAD-bound AES-256-GCM. No recovery-key hash is stored.
 - **Hybrid post-quantum unlock factor** (optional "Quantum Keyfile"): ML-KEM-768 (FIPS 203) + X25519, combined via HKDF over both secrets and the transcript. The private half lives only in a `.svkey` file you hold; the vault stores public keys and KEM ciphertexts only.
@@ -49,25 +53,25 @@ AES-256-GCM, Argon2id and HKDF-SHA256 are already considered quantum-resistant (
 
 ---
 
-## ⚡ Why SecuraVault Rust Beats KeePass
+## Why SecuraVault Rust Beats KeePass
 
-| Feature | KeePass / KeePassXC | **SecuraVault 3.0 (Rust Fortress)** |
+| Feature | KeePass / KeePassXC | **SecuraVault 4.0 (Rust Fortress)** |
 | :--- | :--- | :--- |
-| **User Interface** | Legacy Qt / WinForms UI | **3-Pane Obsidian Titanium Desktop UI** (Sidebar, List, Inspector) |
+| **User Interface** | Legacy Qt / WinForms UI | **3-Pane Obsidian Titanium Desktop UI** (Sidebar, List, Inspector, vector SVG icons) |
 | **Portable Single Binary** | Requires DLLs / Qt runtime | **100% Embedded Single `.exe`** (UI compiled inside binary via `include_bytes!`) |
-| **Disk Encryption** | `.kdbx` AES/ChaCha20 | **Zero-Metadata `.svault` v3**: titles, categories, custom fields, history & audit logs 100% encrypted |
-| **Key Derivation** | Password + Keyfile | **Triple-Factor KDF**: Master Password + Hardware UUID + `.svkey` Keyfile (Argon2id 256 MiB) |
+| **Disk Encryption** | `.kdbx` AES/ChaCha20 | **Zero-Metadata `.svault` v4**: titles, categories, custom fields, history & audit logs 100% encrypted |
+| **Key Derivation** | Password + Keyfile | **Quad-Factor KDF**: Master Password + Hardware UUID + `.svkey` Keyfile + optional ML-KEM-768/X25519 (Argon2id 256 MiB) |
 | **Recovery Without Data Loss** | No built-in recovery key | **24-Char Emergency Recovery Key** unwraps Vault Data Key without losing any passwords |
-| **Auto-Type** | Win32 keystroke typing | **Native Win32 `SendInput` Unicode Auto-Type** (`⚡ Auto-Type` button) |
-| **Clipboard Scrubber** | In-process timer | **OS-Level Background Scrubber** (`GetClipboardSequenceNumber` + `EmptyClipboard` even when minimized) |
+| **Auto-Type** | Win32 keystroke typing | **Native Win32 `SendInput` Unicode Auto-Type** (`Auto-Type` button with buffer zeroization) |
+| **Clipboard & Capture Guard** | In-process timer | **OS-Level Background Scrubber** (`GetClipboardSequenceNumber`) + Win32 `WDA_EXCLUDEFROMCAPTURE` |
 | **Password History** | Revision list | **Automatic Revision Archiving** (up to 20 revisions/entry) with instant reveal & copy |
-| **Migration** | Standard `.kdbx` / XML / CSV | **1-Click KeePass 2.x XML & CSV Importer** (preserves custom fields & 2FA TOTP seeds) |
+| **Migration & Compatibility** | Standard `.kdbx` / XML / CSV | **Bidirectional KeePass 2.x XML**, plus Bitwarden / Chrome / Edge / Firefox / Safari CSV (BOM-safe) |
 | **2FA Authenticator** | Hidden in entry properties | **Live Per-Entry TOTP + Ticking SVG Ring** & `otpauth://` URI support |
 | **Security Health** | Basic strength check | **Watchtower Audit**: Weak, Reused, Stale (>90d), Expired, & Missing 2FA + 1-Click Fix |
 
 ---
 
-## 🛡️ Cryptographic & Security Architecture
+## Cryptographic & Security Architecture
 
 SecuraVault uses a **Split Vault Data Key** architecture so your master password can be rotated or recovered without re-encrypting or losing vault data, while leaking **zero entry metadata** on disk:
 
@@ -91,7 +95,7 @@ SecuraVault uses a **Split Vault Data Key** architecture so your master password
 
 ---
 
-## 🚀 Quick Launch & Build
+## Quick Launch & Build
 
 ### Build & Run Native Rust Fortress (Recommended)
 > **Windows Note:** Ensure Microsoft Visual Studio C++ Build Tools (`link.exe`) is installed or Smart App Control permits Cargo development binaries.
@@ -118,7 +122,7 @@ python tests/security_audit.py
 
 ---
 
-## 💻 Keyboard Shortcuts
+## Keyboard Shortcuts
 
 | Shortcut | Action |
 | :--- | :--- |
@@ -129,7 +133,7 @@ python tests/security_audit.py
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 Secura-Vault/
@@ -158,7 +162,7 @@ Secura-Vault/
 
 ---
 
-## 👨‍💻 Developed by
+## Developed by
 **Kartavya Joshi**
 
 *Zero-Knowledge • Pure Rust • 100% Offline Privacy*

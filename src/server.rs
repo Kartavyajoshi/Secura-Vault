@@ -290,7 +290,7 @@ fn handle_request(
                     "locked": rate_locked,
                     "remaining_seconds": rate_secs
                 },
-                "session_token": sess.session_token,
+                "session_token": if is_locked { json!(sess.session_token) } else { json!(null) },
                 "crypto_suite": sess.db.get_config_value("crypto_suite", "v3-legacy"),
                 "pqc_enabled": sess.db.get_config_value("pqc", "0") == "1",
                 "pqc_algorithm": sess.db.get_config_value("pqc_alg", ""),
@@ -454,11 +454,11 @@ fn handle_request(
                 .get("master_password")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            if pwd.len() < 8 {
+            if let Err(msg) = SecurityCore::validate_master_password(pwd) {
                 send_json(
                     req,
                     400,
-                    &json!({"error": "Password must be at least 8 characters"}),
+                    &json!({"error": msg}),
                     port,
                 );
                 return;
@@ -520,7 +520,7 @@ fn handle_request(
             let keyfile_opt = parse_keyfile_b64(&body);
 
             match sess.db.authenticate_and_decrypt(pwd, keyfile_opt.as_deref()) {
-                Ok((key, needs_mfa, mfa_sec)) => {
+                Ok((mut key, needs_mfa, mut mfa_sec)) => {
                     if needs_mfa {
                         let code = body
                             .get("totp_code")
@@ -539,6 +539,8 @@ fn handle_request(
                             );
                             return;
                         } else if !SecurityCore::verify_totp_code(&mfa_sec, code, 1) {
+                            key.zeroize();
+                            mfa_sec.zeroize();
                             sess.db.record_mfa_login_result(false);
                             send_json(
                                 req,
@@ -548,11 +550,13 @@ fn handle_request(
                             );
                             return;
                         } else {
+                            mfa_sec.zeroize();
                             sess.db.record_mfa_login_result(true);
                         }
                     }
 
                     sess.unlock(key);
+                    key.zeroize();
                     let tok = sess.session_token.clone();
                     send_json(
                         req,
@@ -568,6 +572,20 @@ fn handle_request(
 
         if path == "/api/auth/totp-verify" {
             let mut sess = sess_arc.lock().unwrap();
+            if !verify_session_token(&req, &sess.session_token) {
+                send_json(req, 403, &json!({"error": "Invalid session token"}), port);
+                return;
+            }
+            let (rate_locked, rem) = sess.db.check_rate_limit();
+            if rate_locked {
+                send_json(
+                    req,
+                    429,
+                    &json!({"error": format!("Vault locked due to repeated failed attempts. Retry in {}s.", rem)}),
+                    port,
+                );
+                return;
+            }
             if !sess.pending_mfa || sess.mfa_temp_key.is_none() {
                 send_json(req, 400, &json!({"error": "No pending MFA login"}), port);
                 return;
@@ -578,9 +596,10 @@ fn handle_request(
                 .unwrap_or("")
                 .trim();
             if SecurityCore::verify_totp_code(&sess.mfa_temp_secret, code, 1) {
-                let key = sess.mfa_temp_key.unwrap();
+                let mut key = sess.mfa_temp_key.unwrap();
                 sess.db.record_mfa_login_result(true);
                 sess.unlock(key);
+                key.zeroize();
                 let tok = sess.session_token.clone();
                 send_json(
                     req,
@@ -589,6 +608,12 @@ fn handle_request(
                     port,
                 );
             } else {
+                sess.db.record_mfa_login_result(false);
+                if let Some(mut tk) = sess.mfa_temp_key.take() {
+                    tk.zeroize();
+                }
+                sess.mfa_temp_secret.zeroize();
+                sess.pending_mfa = false;
                 send_json(req, 401, &json!({"error": "Invalid 2FA code"}), port);
             }
             return;
@@ -605,11 +630,11 @@ fn handle_request(
                 .or_else(|| body.get("new_password"))
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            if new_pwd.len() < 8 {
+            if let Err(msg) = SecurityCore::validate_master_password(new_pwd) {
                 send_json(
                     req,
                     400,
-                    &json!({"error": "Password must be at least 8 characters"}),
+                    &json!({"error": msg}),
                     port,
                 );
                 return;
@@ -640,11 +665,11 @@ fn handle_request(
                 .get("new_password")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            if new_pwd.len() < 8 {
+            if let Err(msg) = SecurityCore::validate_master_password(new_pwd) {
                 send_json(
                     req,
                     400,
-                    &json!({"error": "New password must be at least 8 characters"}),
+                    &json!({"error": msg}),
                     port,
                 );
                 return;
@@ -655,9 +680,11 @@ fn handle_request(
                 .db
                 .change_master_credentials(new_pwd, hw, keyfile_opt.as_deref())
             {
-                Ok(new_k) => {
+                Ok(mut new_k) => {
                     sess.unlock(new_k);
-                    send_json(req, 200, &json!({"success": true}), port);
+                    new_k.zeroize();
+                    let tok = sess.session_token.clone();
+                    send_json(req, 200, &json!({"success": true, "session_token": tok}), port);
                 }
                 Err(e) => send_json(req, 400, &json!({"error": e}), port),
             }
@@ -1115,6 +1142,9 @@ fn handle_request(
                         };
                         if valid {
                             sess.db.set_config_value(k, &val_str);
+                            if k == "screen_protection" {
+                                win_native::apply_screen_protection(val_str == "1");
+                            }
                         }
                     }
                 }

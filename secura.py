@@ -43,7 +43,7 @@ def main():
 
     # 1. Anti-Debug Check
     if SecurityCore.is_debugger_present():
-        print("🚨 [SECURITY WARNING] Debugger detected. Proceeding in hardened sandbox mode.")
+        print("[SECURITY WARNING] Debugger detected. Proceeding in hardened sandbox mode.")
 
     # 2. Start Local Secure API & Static File Server
     frontend_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend")
@@ -54,7 +54,7 @@ def main():
 
     app_url = f"http://127.0.0.1:{actual_port}"
     print("=" * 65)
-    print("   🛡️  SECURAVAULT 2.0 - ZERO-KNOWLEDGE FORTRESS")
+    print("   [SecuraVault 2.0] ZERO-KNOWLEDGE FORTRESS")
     print("=" * 65)
     print(f"   [+] Local Secure Server: {app_url}")
     print("   [+] Cryptographic Engine: AES-256-GCM + Argon2id")

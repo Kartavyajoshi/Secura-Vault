@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SecuraVault 2.0 - Rust Enterprise Password Fortress</title>
+  <title>SecuraVault 4.0 - Post-Quantum Rust Password Fortress</title>
   <link rel="icon" type="image/x-icon" href="secura.ico">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -447,7 +447,7 @@
       <a href="#" class="brand-logo">
         <img src="frontend/secura_logo.png" alt="Secura">
         <div class="brand-text">
-          <h1>SecuraVault <span class="brand-version-pill">v3.0 RUST</span></h1>
+          <h1>SecuraVault <span class="brand-version-pill">v4.0 RUST</span></h1>
         </div>
       </a>
       <ul class="nav-links">
@@ -459,7 +459,8 @@
       </ul>
       <div>
         <a href="frontend/index.html" class="btn btn-primary" style="padding: 10px 20px; font-size: 13px;">
-          🚀 Open Web Vault
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Open Vault UI
         </a>
       </div>
     </nav>
@@ -467,21 +468,24 @@
     <!-- Hero Section -->
     <section class="hero">
       <div class="hero-badge">
-        <span>🦀 Re-Engineered in Rust</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span>Re-Engineered in Rust</span>
         <span>•</span>
         <span>Zero-Knowledge Air-Gapped Fortress</span>
       </div>
       <h2>Enterprise Password Vault<br>Built for <span>Extreme Security</span></h2>
       <p>
-        SecuraVault 3.0 has been engineered in <strong>100% memory-safe Rust</strong> to surpass KeePass — combining an Obsidian Titanium 3-Pane Desktop UI with Zero-Metadata AES-256-GCM disk encryption, Argon2id + Keyfile 2FA, and Win32 Auto-Type.
+        SecuraVault 4.0 is engineered in <strong>100% memory-safe Rust</strong> to surpass KeePass — combining an Obsidian Titanium 3-Pane Desktop UI with Zero-Metadata AES-256-GCM disk encryption, Argon2id (256 MiB) + ML-KEM-768/X25519 hybrid PQC, and Win32 Auto-Type.
       </p>
 
       <div class="hero-ctas">
         <a href="frontend/index.html" class="btn btn-primary">
-          <span>⚡ Launch SecuraVault</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span>Launch SecuraVault</span>
         </a>
-        <a href="https://github.com/Kartavyajoshi/Secura-Vault" target="_blank" class="btn btn-secondary">
-          <span>📦 View on GitHub</span>
+        <a href="https://github.com/Kartavyajoshi/Secura-Vault" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+          <span>View on GitHub</span>
         </a>
       </div>
     </section>
@@ -496,7 +500,7 @@
         <div class="feat-card" style="padding: 16px;">
           <img src="docs/screenshots/02_vault_workspace.png" alt="Vault Workspace" style="width: 100%; border-radius: 10px; border: 1px solid var(--border-subtle); margin-bottom: 12px;">
           <h4 style="margin-bottom: 4px;">Obsidian 3-Pane Workspace</h4>
-          <p style="font-size: 12.5px; color: var(--text-muted);">Live RFC 6238 TOTP ring, custom fields, entropy score & Win32 ⚡ Auto-Type.</p>
+          <p style="font-size: 12.5px; color: var(--text-muted);">Live RFC 6238 TOTP ring, custom fields, entropy score &amp; Win32 Auto-Type.</p>
         </div>
         <div class="feat-card" style="padding: 16px;">
           <img src="docs/screenshots/03_watchtower_audit.png" alt="Watchtower Audit" style="width: 100%; border-radius: 10px; border: 1px solid var(--border-subtle); margin-bottom: 12px;">
@@ -510,8 +514,18 @@
         </div>
         <div class="feat-card" style="padding: 16px;">
           <img src="docs/screenshots/05_keepass_migration.png" alt="KeePass Migration" style="width: 100%; border-radius: 10px; border: 1px solid var(--border-subtle); margin-bottom: 12px;">
-          <h4 style="margin-bottom: 4px;">KeePass Migration & .svault Backup</h4>
-          <p style="font-size: 12.5px; color: var(--text-muted);">1-click import from KeePass 2.x XML, CSV, or encrypted .svault archives.</p>
+          <h4 style="margin-bottom: 4px;">KeePass Migration &amp; .svault Backup</h4>
+          <p style="font-size: 12.5px; color: var(--text-muted);">Bidirectional KeePass 2.x XML, Bitwarden/Chrome/Edge CSV, or encrypted &amp; PQC-sealed .svault archives.</p>
+        </div>
+        <div class="feat-card" style="padding: 16px;">
+          <img src="docs/screenshots/07_settings_compliance.png" alt="Settings and Compliance Posture" style="width: 100%; border-radius: 10px; border: 1px solid var(--border-subtle); margin-bottom: 12px;">
+          <h4 style="margin-bottom: 4px;">Compliance &amp; Capture Guard</h4>
+          <p style="font-size: 12.5px; color: var(--text-muted);">Live RFC 9106 / FIPS 203 / NIST SP 800-88 compliance badges and Win32 WDA_EXCLUDEFROMCAPTURE protection.</p>
+        </div>
+        <div class="feat-card" style="padding: 16px;">
+          <img src="docs/screenshots/06_login_keyfile.png" alt="Keyfile Unlock" style="width: 100%; border-radius: 10px; border: 1px solid var(--border-subtle); margin-bottom: 12px;">
+          <h4 style="margin-bottom: 4px;">Multi-Vault &amp; Keyfile 2FA Unlock</h4>
+          <p style="font-size: 12.5px; color: var(--text-muted);">Master Password + .svkey Keyfile authentication with rate-limit lockout &amp; multi-vault switcher.</p>
         </div>
       </div>
     </section>
@@ -533,7 +547,10 @@
       <div class="demo-grid">
         <!-- Live Password Generator Box -->
         <div class="demo-box">
-          <h4>🎲 Cryptographic Generator</h4>
+          <h4 style="display: flex; align-items: center; gap: 8px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" x2="21" y1="20" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" x2="21" y1="15" y2="21"/><line x1="4" x2="9" y1="4" y2="9"/></svg>
+            Cryptographic Generator
+          </h4>
           <div id="demo-pwd-display" class="gen-display-box">C!ph3r_F0rtr3ss_2026#</div>
           
           <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
@@ -542,14 +559,23 @@
           </div>
 
           <div style="display: flex; gap: 10px;">
-            <button id="btn-demo-gen" class="btn btn-primary" style="flex-grow: 1; justify-content: center;">🎲 Regenerate</button>
-            <button id="btn-demo-copy" class="btn btn-secondary">📋 Copy</button>
+            <button id="btn-demo-gen" class="btn btn-primary" style="flex-grow: 1; justify-content: center;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              Regenerate
+            </button>
+            <button id="btn-demo-copy" class="btn btn-secondary">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              Copy
+            </button>
           </div>
         </div>
 
         <!-- Live 2FA TOTP Card -->
         <div class="demo-box">
-          <h4>🛡️ Live 2FA Authenticator (RFC 6238)</h4>
+          <h4 style="display: flex; align-items: center; gap: 8px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+            Live 2FA Authenticator (RFC 6238)
+          </h4>
           <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Generating real-time 6-digit rolling codes with 30s ticking ring:</p>
           
           <div class="demo-totp-card">
@@ -581,39 +607,39 @@
 
       <div class="features-grid">
         <div class="feat-card">
-          <div class="feat-icon">🦀</div>
+          <div class="feat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg></div>
           <h4>100% Memory-Safe Rust</h4>
-          <p>Engineered without garbage-collection latency. Guarantees memory safety and zero buffer overruns using Rust's borrow checker.</p>
+          <p>Engineered without garbage-collection latency. Guarantees memory safety and zero buffer overruns using Rust's borrow checker and explicit zeroization.</p>
         </div>
 
         <div class="feat-card">
-          <div class="feat-icon">🔒</div>
-          <h4>AES-256-GCM AEAD</h4>
-          <p>Galois/Counter Mode with 128-bit authentication tags per secret ensures tamper-evident protection against bit-flipping attacks.</p>
+          <div class="feat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+          <h4>AES-256-GCM AEAD + FIPS 203 PQC</h4>
+          <p>Galois/Counter Mode with 128-bit authentication tags and AAD binding, plus optional ML-KEM-768 + X25519 hybrid post-quantum encapsulation.</p>
         </div>
 
         <div class="feat-card">
-          <div class="feat-icon">🧱</div>
-          <h4>Argon2id Key Derivation</h4>
-          <p>Multi-pass, high-memory Argon2id makes GPU and ASIC brute-force attacks computationally infeasible.</p>
+          <div class="feat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg></div>
+          <h4>Argon2id (RFC 9106) Derivation</h4>
+          <p>256 MiB memory-hard Argon2id + HKDF-SHA256 domain separation makes GPU and ASIC brute-force attacks computationally infeasible.</p>
         </div>
 
         <div class="feat-card">
-          <div class="feat-icon">🪪</div>
+          <div class="feat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
           <h4>Hardware Identity Guard</h4>
-          <p>Cryptographically mixes Windows physical CPU and Machine GUID into the derivation secret to lock the vault to your physical machine.</p>
+          <p>Cryptographically mixes Windows Machine UUID into the length-prefixed Argon2id secret to lock the vault to your physical machine.</p>
         </div>
 
         <div class="feat-card">
-          <div class="feat-icon">🛡️</div>
+          <div class="feat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
           <h4>Anti-Screenshot Affinity</h4>
-          <p>Invokes Windows Display Affinity (WDA_EXCLUDEFROMCAPTURE) to turn the window invisible to OBS, screen sharing, and spyware.</p>
+          <p>Invokes Windows Display Affinity (WDA_EXCLUDEFROMCAPTURE) to turn the desktop vault window invisible to OBS, screen sharing, and spyware.</p>
         </div>
 
         <div class="feat-card">
-          <div class="feat-icon">💥</div>
-          <h4>NIST 800-88 File Shredder</h4>
-          <p>Emergency Self-Destruct performs multi-pass random data overwriting before physical unlinking for anti-forensic safety.</p>
+          <div class="feat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div>
+          <h4>NIST SP 800-88 Shredder</h4>
+          <p>Emergency Self-Destruct performs multi-pass synchronized sanitization of vault and backup files before unlinking for anti-forensic safety.</p>
         </div>
       </div>
     </section>

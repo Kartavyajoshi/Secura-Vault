@@ -74,7 +74,7 @@ fn main() {
     };
 
     println!("=================================================================");
-    println!("   🛡️  SECURAVAULT 4.0 (RUST FORTRESS — POST-QUANTUM EDITION)");
+    println!("   [SecuraVault 4.0] RUST FORTRESS -- POST-QUANTUM EDITION");
     println!("=================================================================");
     println!("   [+] Encryption: AES-256-GCM + Argon2id(256MiB) + HKDF + ML-KEM-768/X25519 hybrid");
     println!("   [+] Active Vault File: {}", vault_path);
@@ -88,28 +88,37 @@ fn main() {
     );
 
     match server::run_api_server("127.0.0.1", port, &vault_path, frontend_dir) {
-        Ok((_server, _session, actual_port)) => {
+        Ok((_server, session, actual_port)) => {
             let app_url = format!("http://127.0.0.1:{}", actual_port);
+            let screen_prot = {
+                let s = session.lock().unwrap();
+                s.db.get_config_value("screen_protection", "1") == "1"
+            };
             println!("   [+] Local Secure Server: {}", app_url);
             println!("   [+] Win32 Native Auto-Type & OS Clipboard Scrubber: ACTIVE");
+            println!("   [+] Anti-Screenshot Display Affinity: {}", if screen_prot { "ACTIVE" } else { "OFF" });
             println!("=================================================================");
 
             if open_browser {
                 #[cfg(target_os = "windows")]
                 {
-                    if native_window(&app_url).is_ok() {
-                        return; // window closed -> process exits, RAM wiped
+                    if native_window(&app_url, actual_port, screen_prot).is_ok() {
+                        if let Ok(mut s) = session.lock() {
+                            s.lock();
+                        }
+                        return; // window closed -> RAM wiped & process exits
                     }
                 }
                 launch_app_window(&app_url);
             }
+            let _ = (&session, screen_prot);
 
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));
             }
         }
         Err(e) => {
-            eprintln!("❌ Fatal error starting SecuraVault: {}", e);
+            eprintln!("[ERROR] Fatal error starting SecuraVault: {}", e);
             std::process::exit(1);
         }
     }
@@ -141,10 +150,22 @@ fn launch_app_window(url: &str) {
 }
 
 #[cfg(target_os = "windows")]
-fn native_window(url: &str) -> Result<(), String> {
+fn is_local_vault_url(uri: &str, port: u16) -> bool {
+    let p1 = format!("http://127.0.0.1:{}", port);
+    let p2 = format!("http://localhost:{}", port);
+    uri == "about:blank"
+        || uri == p1
+        || uri == p2
+        || uri.starts_with(&format!("{}/", p1))
+        || uri.starts_with(&format!("{}/", p2))
+}
+
+#[cfg(target_os = "windows")]
+fn native_window(url: &str, port: u16, screen_protection: bool) -> Result<(), String> {
     use tao::dpi::LogicalSize;
     use tao::event::{Event, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoop};
+    use tao::platform::windows::WindowExtWindows;
     use tao::window::WindowBuilder;
     use wry::WebViewBuilder;
 
@@ -155,9 +176,22 @@ fn native_window(url: &str) -> Result<(), String> {
         .with_min_inner_size(LogicalSize::new(900.0, 600.0))
         .build(&event_loop)
         .map_err(|e| e.to_string())?;
+
+    win_native::register_main_hwnd(window.hwnd());
+    let _ = win_native::apply_screen_protection(screen_protection);
+
     let _webview = WebViewBuilder::new()
         .with_url(url)
         .with_devtools(false)
+        .with_navigation_handler(move |uri| is_local_vault_url(&uri, port))
+        .with_new_window_req_handler(move |uri| {
+            if uri.starts_with("https://") || uri.starts_with("http://") {
+                if !is_local_vault_url(&uri, port) {
+                    let _ = open::that(&uri);
+                }
+            }
+            false
+        })
         .build(&window)
         .map_err(|e| e.to_string())?;
 
