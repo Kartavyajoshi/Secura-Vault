@@ -447,10 +447,11 @@
       <a href="#" class="brand-logo">
         <img src="frontend/secura_logo.png" alt="Secura">
         <div class="brand-text">
-          <h1>SecuraVault <span class="brand-version-pill">v2.0 RUST</span></h1>
+          <h1>SecuraVault <span class="brand-version-pill">v3.0 RUST</span></h1>
         </div>
       </a>
       <ul class="nav-links">
+        <li><a href="#screenshots">Screenshots</a></li>
         <li><a href="#features">Features</a></li>
         <li><a href="#demo">Live Interactive Demo</a></li>
         <li><a href="#architecture">Architecture</a></li>
@@ -472,7 +473,7 @@
       </div>
       <h2>Enterprise Password Vault<br>Built for <span>Extreme Security</span></h2>
       <p>
-        SecuraVault 2.0 has been re-architected in <strong>100% memory-safe Rust</strong> with Argon2id memory-hard key derivation, AES-256-GCM authenticated encryption, hardware-bound physical identity lock, and a breathtaking glassmorphic cyber UI.
+        SecuraVault 3.0 has been engineered in <strong>100% memory-safe Rust</strong> to surpass KeePass — combining an Obsidian Titanium 3-Pane Desktop UI with Zero-Metadata AES-256-GCM disk encryption, Argon2id + Keyfile 2FA, and Win32 Auto-Type.
       </p>
 
       <div class="hero-ctas">
@@ -482,6 +483,36 @@
         <a href="https://github.com/Kartavyajoshi/Secura-Vault" target="_blank" class="btn btn-secondary">
           <span>📦 View on GitHub</span>
         </a>
+      </div>
+    </section>
+
+    <!-- Screenshots Showcase Section -->
+    <section id="screenshots" class="features-section" style="padding-top: 20px;">
+      <div class="section-title">
+        <h3>Obsidian Titanium 3-Pane Interface</h3>
+        <p>Every view engineered for clarity, speed, and zero-knowledge privacy.</p>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px;">
+        <div class="feat-card" style="padding: 16px;">
+          <img src="docs/screenshots/02_vault_workspace.png" alt="Vault Workspace" style="width: 100%; border-radius: 10px; border: 1px solid var(--border-subtle); margin-bottom: 12px;">
+          <h4 style="margin-bottom: 4px;">Obsidian 3-Pane Workspace</h4>
+          <p style="font-size: 12.5px; color: var(--text-muted);">Live RFC 6238 TOTP ring, custom fields, entropy score & Win32 ⚡ Auto-Type.</p>
+        </div>
+        <div class="feat-card" style="padding: 16px;">
+          <img src="docs/screenshots/03_watchtower_audit.png" alt="Watchtower Audit" style="width: 100%; border-radius: 10px; border: 1px solid var(--border-subtle); margin-bottom: 12px;">
+          <h4 style="margin-bottom: 4px;">Watchtower Health Audit</h4>
+          <p style="font-size: 12.5px; color: var(--text-muted);">Detects weak, reused, expired, and stale passwords with 1-click remediation.</p>
+        </div>
+        <div class="feat-card" style="padding: 16px;">
+          <img src="docs/screenshots/01_setup_wizard.png" alt="Setup Wizard" style="width: 100%; border-radius: 10px; border: 1px solid var(--border-subtle); margin-bottom: 12px;">
+          <h4 style="margin-bottom: 4px;">Triple-Factor Setup + .svkey</h4>
+          <p style="font-size: 12.5px; color: var(--text-muted);">Argon2id KDF with Motherboard UUID binding and Keyfile 2FA generator.</p>
+        </div>
+        <div class="feat-card" style="padding: 16px;">
+          <img src="docs/screenshots/05_keepass_migration.png" alt="KeePass Migration" style="width: 100%; border-radius: 10px; border: 1px solid var(--border-subtle); margin-bottom: 12px;">
+          <h4 style="margin-bottom: 4px;">KeePass Migration & .svault Backup</h4>
+          <p style="font-size: 12.5px; color: var(--text-muted);">1-click import from KeePass 2.x XML, CSV, or encrypted .svault archives.</p>
+        </div>
       </div>
     </section>
 

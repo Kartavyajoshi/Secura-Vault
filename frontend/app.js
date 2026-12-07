@@ -594,12 +594,13 @@
     const delBtn = document.getElementById('btn-delete-current-item');
 
     const data = item.data || {};
-    const hasAutoTypeCreds = !item.is_trashed && (data.username || data.password) && state.status.native_os === 'windows';
+    const isTrashed = Boolean(item.is_trashed);
+    const hasAutoTypeCreds = !isTrashed && (data.username || data.password) && state.status.native_os === 'windows';
     autoTypeBtn.classList.toggle('hidden', !hasAutoTypeCreds);
-    restoreBtn.classList.toggle('hidden', !item.is_trashed);
-    editBtn.classList.toggle('hidden', item.is_trashed);
-    starBtn.classList.toggle('hidden', item.is_trashed);
-    delBtn.title = item.is_trashed ? 'Delete Permanently Forever' : 'Move to Recycle Bin';
+    restoreBtn.classList.toggle('hidden', !isTrashed);
+    editBtn.classList.toggle('hidden', isTrashed);
+    starBtn.classList.toggle('hidden', isTrashed);
+    delBtn.title = isTrashed ? 'Delete Permanently Forever' : 'Move to Recycle Bin';
 
     starBtn.textContent = item.is_favorite ? '★' : '☆';
     starBtn.style.color = item.is_favorite ? '#eab308' : 'var(--text-muted)';

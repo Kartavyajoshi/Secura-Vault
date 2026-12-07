@@ -6,7 +6,27 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20Native%20Win32-lightgrey.svg?style=flat-square&logo=windows)](https://github.com/Kartavyajoshi/Secura-Vault)
 [![Zero Knowledge](https://img.shields.io/badge/Architecture-100%25%20Offline%20Zero--Knowledge-red.svg?style=flat-square)](#cryptographic--security-architecture)
 
-**SecuraVault 4.0** is a standalone, single-binary **Rust** password & secrets fortress designed to surpass **KeePass / KeePassXC** in both security and modern desktop UX — combining a **3-Pane Obsidian Titanium UI** with **Zero-Metadata AES-256-GCM disk encryption**, **Argon2id**, **Keyfile 2FA (`.svkey`)**, and **Native Win32 OS Auto-Type & Background Clipboard Scrubbing**.
+**SecuraVault 4.0** is a standalone, single-binary **Rust** password & secrets fortress designed to surpass **KeePass / KeePassXC** in both security and modern desktop UX — combining an **Obsidian Titanium 3-Pane UI** with **Post-Quantum Hybrid Cryptography (ML-KEM-768 + X25519)**, **Zero-Metadata AES-256-GCM disk encryption**, **Argon2id (256 MiB)**, **Keyfile 2FA (`.svkey`)**, a **Native WebView2 Desktop Window**, and **Win32 OS Auto-Type & Background Clipboard Scrubbing**.
+
+<p align="center">
+  <img src="docs/screenshots/02_vault_workspace.png" alt="SecuraVault Obsidian 3-Pane Workspace" width="100%" />
+</p>
+
+---
+
+## 📸 Screenshots
+
+| **Obsidian 3-Pane Vault Workspace** | **Watchtower Security Audit** |
+| :---: | :---: |
+| <img src="docs/screenshots/02_vault_workspace.png" alt="Vault Workspace" width="100%" /><br/><sub>Live RFC 6238 TOTP ring, custom fields, entropy score & Win32 ⚡ Auto-Type</sub> | <img src="docs/screenshots/03_watchtower_audit.png" alt="Watchtower Security Audit" width="100%" /><br/><sub>Detects weak, reused, expired & stale passwords with 1-click remediation</sub> |
+
+| **Zero-Knowledge Setup + `.svkey` Keyfile** | **Keyfile 2FA & Multi-Vault Unlock** |
+| :---: | :---: |
+| <img src="docs/screenshots/01_setup_wizard.png" alt="Setup Wizard" width="100%" /><br/><sub>Argon2id setup with Motherboard UUID binding & .svkey Keyfile generator</sub> | <img src="docs/screenshots/06_login_keyfile.png" alt="Unlock with Keyfile" width="100%" /><br/><sub>Master Password + Hardware Keyfile unlock & instant vault file switcher</sub> |
+
+| **Cryptographic Password & Passphrase Generator** | **KeePass XML/CSV Migration & `.svault` Backup** |
+| :---: | :---: |
+| <img src="docs/screenshots/04_password_generator.png" alt="Password Generator" width="100%" /><br/><sub>CSPRNG character pool & Diceware passphrase generator with OS clipboard scrubber</sub> | <img src="docs/screenshots/05_keepass_migration.png" alt="KeePass Migration" width="100%" /><br/><sub>1-click import from KeePass 2.x XML, CSV, or encrypted .svault backups</sub> |
 
 ---
 
@@ -15,6 +35,7 @@
 - **New v4 crypto suite** `v4-aes256gcm-argon2id-hkdf-mlkem768-x25519`: Argon2id (256 MiB, t=3, p=4, parameters stored in the header and clamped on read), length-prefixed KDF input, HKDF-SHA256 key separation, AAD-bound AES-256-GCM. No recovery-key hash is stored.
 - **Hybrid post-quantum unlock factor** (optional "Quantum Keyfile"): ML-KEM-768 (FIPS 203) + X25519, combined via HKDF over both secrets and the transcript. The private half lives only in a `.svkey` file you hold; the vault stores public keys and KEM ciphertexts only.
 - **PQC-sealed backups**: password-less backups encrypted to the vault's hybrid public keys; restore needs your Quantum Keyfile.
+- **Native Desktop Window**: WebView2 desktop window via `wry` / `tao` instead of external browser window.
 - **Silent v3 → v4 upgrade** at login, rolling `.bak` backup, corrupt-file protection.
 - **Hardened local server**: Host/Origin checks, security headers, rotating session tokens, in-memory failure counter.
 - **Security panel** in Settings showing suite, KDF cost and PQC status; backup passwords now require 10+ characters.
@@ -63,18 +84,21 @@ SecuraVault uses a **Split Vault Data Key** architecture so your master password
 ```
 
 1. **Zero-Metadata at Rest:** Inspecting `vault.db` / `.svault` reveals zero account titles, usernames, URLs, or audit logs.
-2. **RAM Zeroization:** `zeroize` wipes master keys, vault keys, and decrypted payloads from memory immediately on lock.
-3. **Rate-Limit Lockout:** Exponential lockout after 5 failed master password attempts.
-4. **NIST 800-88 File Shredder:** Emergency Self-Destruct overwrites disk files across 3 passes (`0x00`, `0xFF`, CSPRNG) before unlinking.
+2. **Constant-Time Verification & CSRF Protection:** HMAC verifiers, recovery hashes, and `X-Session-Token` checks use constant-time equality across all unlocked and mutating endpoints.
+3. **RAM Zeroization:** `zeroize` wipes master keys, vault keys, Auto-Type UTF-16 buffers, and decrypted payloads from memory immediately on lock.
+4. **Rate-Limit Lockout:** Exponential lockout after 5 failed master password attempts.
+5. **NIST 800-88 File Shredder:** Emergency Self-Destruct overwrites disk files across 3 passes (`0x00`, `0xFF`, CSPRNG) before unlinking.
 
 ---
 
 ## 🚀 Quick Launch & Build
 
-### Run Native Rust App
-Double-click [run_rust.bat](run_rust.bat) or execute:
+### Build & Run Native Rust Fortress (Recommended)
+> **Windows Note:** Ensure Microsoft Visual Studio C++ Build Tools (`link.exe`) is installed or Smart App Control permits Cargo development binaries.
 ```powershell
-.\SecuraVault_Rust.exe
+cargo test
+cargo build --release
+.\target\release\securavault.exe
 ```
 Supported CLI flags:
 - `--vault work.svault` — Open or create a specific vault file
@@ -82,15 +106,14 @@ Supported CLI flags:
 - `--no-browser` — Start headless API server only
 - `--dev` — Serve live assets from `frontend/` instead of embedded binary assets
 
-### Build from Source
-```powershell
-cargo test
-cargo build
-```
-
-### Python Fallback Runner
+### Python Hybrid Desktop / Web Fallback Runner
 ```powershell
 python secura.py --web
+```
+
+### Run Security Audit & Penetration Test Suite
+```powershell
+python tests/security_audit.py
 ```
 
 ---
@@ -110,23 +133,27 @@ python secura.py --web
 
 ```
 Secura-Vault/
-├── Cargo.toml            # Pure-Rust dependency manifest
+├── Cargo.toml                  # Pure-Rust dependency manifest
 ├── src/
-│   ├── main.rs           # Native entry point & standalone app window launcher
-│   ├── crypto.rs         # Argon2id, AES-256-GCM, Keyfile XML, RFC 6238 TOTP, NIST shredder
-│   ├── db.rs             # Zero-metadata encrypted vault v3, Recycle Bin, History, KeePass XML/CSV
-│   ├── win_native.rs     # Win32 SendInput Auto-Type & OS background clipboard scrubber
-│   └── server.rs         # 8-thread HTTP API + embedded frontend asset server
-├── frontend/             # Obsidian Titanium 3-Pane Desktop UI (embedded into binary)
-│   ├── index.html        # Application shell & modals
-│   ├── style.css         # Obsidian Titanium theme & layout
-│   ├── app.js            # Client Web Crypto TOTP, KeePass migration, reactive state
-│   ├── secura_logo.png   # Brand icon
-│   └── secura.ico        # Application icon
-├── backend/              # Python parity backend
-├── secura.py             # Python desktop/web runner
-├── run_rust.bat          # 1-Click Rust launcher
-└── build.bat             # Rust compiler script
+│   ├── main.rs                 # Native entry point & standalone app window launcher
+│   ├── crypto.rs               # Argon2id, AES-256-GCM, Keyfile XML, RFC 6238 TOTP, NIST shredder
+│   ├── db.rs                   # Zero-metadata encrypted vault v3, Recycle Bin, History, KeePass XML/CSV
+│   ├── win_native.rs           # Win32 SendInput Auto-Type & OS background clipboard scrubber
+│   └── server.rs               # 8-thread HTTP API + embedded frontend asset server
+├── frontend/                   # Obsidian Titanium 3-Pane Desktop UI (embedded into binary)
+│   ├── index.html              # Application shell & modals
+│   ├── style.css               # Obsidian Titanium theme & layout
+│   ├── app.js                  # Client Web Crypto TOTP, KeePass migration, reactive state
+│   ├── secura_logo.png         # Brand icon
+│   └── secura.ico              # Application icon
+├── backend/                    # Python parity backend
+├── tests/
+│   └── security_audit.py       # Crypto, DB, Live HTTP CSRF/Traversal & Static security audit suite
+├── docs/
+│   └── screenshots/            # UI & feature screenshots
+├── secura.py                   # Python desktop/web runner
+├── run_rust.bat                # 1-Click Rust launcher
+└── build.bat                   # Rust compiler script
 ```
 
 ---
