@@ -1,5 +1,7 @@
 # <img src="secura_logo.png" width="45" height="45" valign="middle"> SecuraVault 4.0 (Post-Quantum Edition)
 
+[![Build & Release (Windows)](https://github.com/Kartavyajoshi/Secura-Vault/actions/workflows/build.yml/badge.svg)](https://github.com/Kartavyajoshi/Secura-Vault/actions/workflows/build.yml)
+[![Latest Release](https://img.shields.io/github/v/release/Kartavyajoshi/Secura-Vault?include_prereleases&label=Download%20EXE&style=flat-square&color=6366f1)](https://github.com/Kartavyajoshi/Secura-Vault/releases/latest/download/SecuraVault.exe)
 [![Rust](https://img.shields.io/badge/Language-Rust%202021-orange.svg?style=flat-square&logo=rust)](https://www.rust-lang.org)
 [![Security](https://img.shields.io/badge/Encryption-Zero--Metadata%20AES--256--GCM-blue.svg?style=flat-square)](https://csrc.nist.gov/publications/detail/sp/800-38d/final)
 [![KDF](https://img.shields.io/badge/Key%20Derivation-Argon2id%20%2B%20Keyfile-green.svg?style=flat-square)](https://www.password-hashing.net/)
@@ -48,8 +50,13 @@
 ### Honest PQC note
 AES-256-GCM, Argon2id and HKDF-SHA256 are already considered quantum-resistant (Grover only halves symmetric strength). The post-quantum value here is the hybrid KEM factor (so recorded key-exchange material stays safe if either X25519 or ML-KEM falls) and the sealed backups. Not yet implemented: post-quantum signatures (ML-DSA) - on the roadmap. This project has not had an independent audit.
 
-### Build
-`cargo build --release` (needs the MSVC Build Tools on Windows), or use the **Build & Test (Windows)** workflow and download the artifact.
+### Build & Automated Release Flow
+Every push to `master` / `main` (and any `v*` version tag) triggers [`.github/workflows/build.yml`](.github/workflows/build.yml) on `windows-latest`:
+1. Runs `node --check frontend/app.js` and `python -u tests/security_audit.py`.
+2. Runs `cargo test --release --locked` and builds `cargo build --release --locked`.
+3. Packages `SecuraVault.exe`, `SecuraVault.exe.sha256`, and `SecuraVault-windows-x64.zip` as build artifacts and automatically attaches them to **[GitHub Releases](https://github.com/Kartavyajoshi/Secura-Vault/releases/latest)**.
+
+> **Direct Download (Windows x64):** [`SecuraVault.exe`](https://github.com/Kartavyajoshi/Secura-Vault/releases/latest/download/SecuraVault.exe) | [`SecuraVault-windows-x64.zip`](https://github.com/Kartavyajoshi/Secura-Vault/releases/latest/download/SecuraVault-windows-x64.zip) | [`SHA-256`](https://github.com/Kartavyajoshi/Secura-Vault/releases/latest/download/SecuraVault.exe.sha256)
 
 ---
 
