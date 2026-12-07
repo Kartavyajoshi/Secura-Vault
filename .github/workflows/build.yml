@@ -33,7 +33,15 @@ jobs:
         run: node --check frontend/app.js
 
       - name: Security Audit Suite
-        run: python -u tests/security_audit.py
+        run: |
+          set -o pipefail
+          if ! OUT=$(python -u tests/security_audit.py 2>&1); then
+            MSG=$(printf '%s' "$OUT" | tr '\r\n' ' ' | head -c 800)
+            echo "::error::AUDIT_FAILED: $MSG"
+            echo "$OUT"
+            exit 1
+          fi
+          echo "$OUT"
 
   build:
     name: Test & Build Windows EXE
